@@ -131,6 +131,26 @@ impl Material {
         matches!(self, Material::Fire | Material::Smoke | Material::Steam)
     }
 
+    /// Solid things: the player stands on them and bullets break them.
+    pub fn is_solid(self) -> bool {
+        matches!(
+            self,
+            Material::Sand | Material::Stone | Material::Wood | Material::Ember
+        )
+    }
+
+    /// How hard a solid is to shoot through: a bullet loses this much of
+    /// its power for every cell it breaks. 0 for things that aren't solid.
+    pub fn hardness(self) -> f32 {
+        match self {
+            Material::Sand => 1.0,
+            Material::Ember => 2.0,
+            Material::Wood => 3.0,
+            Material::Stone => 6.0,
+            _ => 0.0,
+        }
+    }
+
     /// Things that can be pushed aside: empty space, liquids and gases.
     fn is_fluid(self) -> bool {
         self == Material::Empty || self.is_liquid() || self.is_gas()

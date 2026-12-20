@@ -1,33 +1,38 @@
 // `mod` tells Rust that these files are part of the program:
-// `mod world;` means "compile src/world.rs as the module `world`".
+// `mod camera;` means "compile src/camera.rs as the module `camera`"
+// (or src/world/mod.rs for a module that is a folder, like `world`).
 mod camera;
 mod chunk;
 mod material;
+mod menu;
+mod particles;
+mod player;
+mod sandbox;
+mod weapons;
 mod world;
 
 use macroquad::prelude::*;
 
 use camera::Camera;
 use chunk::CHUNK_SIZE;
-use material::Material;
+use menu::Mode;
+use particles::Particles;
+use player::{Player, PlayerInput};
+use sandbox::{Sandbox, TOOLBAR_MARGIN, draw_button};
+use weapons::{Arsenal, Weapon};
 use world::World;
 
 /// World size in cells: 16 x 9 chunks of 64 x 64.
 const WORLD_WIDTH: usize = 1024;
 const WORLD_HEIGHT: usize = 576;
 
-/// Brush radius, in cells.
-const BRUSH_RADIUS: i32 = 4;
-
 /// The simulation runs at this fixed rate, whatever the screen's refresh rate
 /// (MacBook screens can run at 120 Hz, which would make sand fall twice as fast).
 const STEPS_PER_SECOND: f32 = 60.0;
 
-/// Picker buttons in the top-left corner (screen coordinates).
-const BUTTON_WIDTH: f32 = 84.0;
-const BUTTON_HEIGHT: f32 = 30.0;
-const BUTTON_GAP: f32 = 6.0;
-const TOOLBAR_MARGIN: f32 = 10.0;
+/// Where a new player appears: this many cells below the top of the view,
+/// so they drop in.
+const SPAWN_BELOW_VIEW_TOP: f32 = 30.0;
 
 fn window_conf() -> Conf {
     Conf {
@@ -38,102 +43,6 @@ fn window_conf() -> Conf {
         // `..Default::default()` = "every other field gets its default value"
         // (similar to `{ ...defaults, title: "..." }` in TypeScript).
         ..Default::default()
-    }
-}
-
-fn button_rect(index: usize) -> Rect {
-    Rect::new(
-        TOOLBAR_MARGIN + index as f32 * (BUTTON_WIDTH + BUTTON_GAP),
-        TOOLBAR_MARGIN,
-        BUTTON_WIDTH,
-        BUTTON_HEIGHT,
-    )
-}
-
-/// The index of the picker button under the mouse, if any.
-fn button_under(mouse: Vec2) -> Option<usize> {
-    (0..Material::PICKER.len()).find(|&i| button_rect(i).contains(mouse))
-}
-
-/// Fills a circle of cells with `material`. Materials only fill empty cells
-/// (so painting water over stone keeps the stone); the eraser clears anything.
-/// Fire also sets wood and oil inside the circle on fire.
-fn paint_circle(world: &mut World, center_x: i32, center_y: i32, material: Material) {
-    for dy in -BRUSH_RADIUS..=BRUSH_RADIUS {
-        for dx in -BRUSH_RADIUS..=BRUSH_RADIUS {
-            if dx * dx + dy * dy > BRUSH_RADIUS * BRUSH_RADIUS {
-                continue; // corner of the square, outside the circle
-            }
-            let (x, y) = (center_x + dx, center_y + dy);
-            if material == Material::Empty || world.get(x, y) == Some(Material::Empty) {
-                world.set(x, y, material);
-            } else if material == Material::Fire {
-                world.ignite(x, y);
-            }
-        }
-    }
-}
-
-/// Paints circles along the line between two cells. When the mouse moves
-/// fast, it jumps many cells between frames; this fills in the gap.
-fn paint_line(world: &mut World, from: (i32, i32), to: (i32, i32), material: Material) {
-    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
-    let steps = dx.abs().max(dy.abs()).max(1);
-    for i in 0..=steps {
-        let t = i as f32 / steps as f32;
-        let x = from.0 + (dx as f32 * t).round() as i32;
-        let y = from.1 + (dy as f32 * t).round() as i32;
-        paint_circle(world, x, y, material);
-    }
-}
-
-fn draw_toolbar(selected: Material) {
-    for (i, &material) in Material::PICKER.iter().enumerate() {
-        let rect = button_rect(i);
-        draw_rectangle(
-            rect.x,
-            rect.y,
-            rect.w,
-            rect.h,
-            Color::from_rgba(0, 0, 0, 170),
-        );
-
-        // Color swatch
-        let [r, g, b] = material.color();
-        let swatch = Rect::new(rect.x + 7.0, rect.y + 7.0, 16.0, 16.0);
-        draw_rectangle(
-            swatch.x,
-            swatch.y,
-            swatch.w,
-            swatch.h,
-            Color::from_rgba(r, g, b, 255),
-        );
-        if material == Material::Empty {
-            // The eraser's swatch would be invisible, so draw an X instead.
-            draw_line(
-                swatch.x,
-                swatch.y,
-                swatch.right(),
-                swatch.bottom(),
-                2.0,
-                LIGHTGRAY,
-            );
-            draw_line(
-                swatch.right(),
-                swatch.y,
-                swatch.x,
-                swatch.bottom(),
-                2.0,
-                LIGHTGRAY,
-            );
-        }
-
-        let label = format!("{} {}", i + 1, material.name());
-        draw_text(&label, rect.x + 30.0, rect.y + 21.0, 20.0, WHITE);
-
-        if material == selected {
-            draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, 2.0, WHITE);
-        }
     }
 }
 
@@ -186,6 +95,51 @@ fn draw_chunk_debug(world: &World, camera: &Camera) -> String {
     )
 }
 
+/// Game mode: the weapon buttons in the top-left corner.
+fn draw_weapon_bar(selected: Weapon) {
+    for (i, weapon) in Weapon::ALL.into_iter().enumerate() {
+        // Wider than the material buttons, so "Flamethrower" fits.
+        let width = 150.0;
+        let rect = Rect::new(
+            TOOLBAR_MARGIN + i as f32 * (width + 6.0),
+            TOOLBAR_MARGIN,
+            width,
+            30.0,
+        );
+        let label = format!("{} {}", i + 1, weapon.name());
+        draw_button(rect, &label, weapon == selected);
+        draw_rectangle(rect.x + 7.0, rect.y + 7.0, 16.0, 16.0, weapon.color());
+    }
+}
+
+/// Game mode: crosshair at the mouse pointer (the normal pointer is hidden).
+fn draw_crosshair(mouse: Vec2) {
+    let color = Color::from_rgba(255, 255, 255, 220);
+    let (gap, length) = (4.0, 9.0);
+    for direction in [
+        vec2(1.0, 0.0),
+        vec2(-1.0, 0.0),
+        vec2(0.0, 1.0),
+        vec2(0.0, -1.0),
+    ] {
+        let from = mouse + direction * gap;
+        let to = mouse + direction * (gap + length);
+        draw_line(from.x, from.y, to.x, to.y, 2.0, color);
+    }
+    draw_circle(mouse.x, mouse.y, 1.5, color);
+}
+
+/// Reads the keyboard and mouse into what the player wants to do.
+fn read_player_input(aim: Vec2) -> PlayerInput {
+    PlayerInput {
+        left: is_key_down(KeyCode::A) || is_key_down(KeyCode::Left),
+        right: is_key_down(KeyCode::D) || is_key_down(KeyCode::Right),
+        jump: is_key_down(KeyCode::W) || is_key_down(KeyCode::Up) || is_key_down(KeyCode::Space),
+        fly: is_mouse_button_down(MouseButton::Right),
+        aim,
+    }
+}
+
 // `#[macroquad::main(...)]` sets up the window and runs our `main` inside it.
 // `async` / `.await` work like in TypeScript: `next_frame().await` pauses
 // until it's time to draw the next frame.
@@ -197,6 +151,11 @@ async fn main() {
     // `let mut` = a variable we're allowed to change. Plain `let` is like `const`.
     let mut world = World::new(WORLD_WIDTH, WORLD_HEIGHT);
     let mut camera = Camera::new(WORLD_WIDTH, WORLD_HEIGHT);
+    let mut particles = Particles::new();
+    let mut sandbox = Sandbox::new();
+    let mut arsenal = Arsenal::new();
+    // `Option<Player>`: there's no player until game mode is first chosen.
+    let mut player: Option<Player> = None;
 
     // Each frame we write the changed cells into `image` (in normal memory)
     // and then upload it to `texture` (on the GPU), which we draw scaled up.
@@ -204,79 +163,77 @@ async fn main() {
     let texture = Texture2D::from_image(&image);
     texture.set_filter(FilterMode::Nearest); // sharp pixels instead of blurry scaling
 
-    let mut selected = Material::Sand;
-    let mut last_brush_cell: Option<(i32, i32)> = None;
+    let mut mode = Mode::Sandbox;
+    let mut menu_open = true; // start with the menu, to pick a mode
     let mut unsimulated_time = 0.0;
     let mut show_chunks = false;
+    // After a click in the menu, the button is still held down for a moment.
+    // Until it's released, the click mustn't also paint or shoot.
+    let mut mouse_held_from_menu = false;
 
     loop {
+        let frame_time = get_frame_time();
+        let mouse = Vec2::from(mouse_position());
+
         // ---------- Input ----------
-        let keys = [
-            KeyCode::Key1,
-            KeyCode::Key2,
-            KeyCode::Key3,
-            KeyCode::Key4,
-            KeyCode::Key5,
-            KeyCode::Key6,
-            KeyCode::Key7,
-            KeyCode::Key8,
-            KeyCode::Key9,
-        ];
-        for (i, key) in keys.into_iter().enumerate() {
-            if is_key_pressed(key) {
-                selected = Material::PICKER[i];
-            }
-        }
-        if is_key_pressed(KeyCode::C) {
-            world.clear();
+        if is_key_pressed(KeyCode::Escape) {
+            menu_open = !menu_open;
         }
         if is_key_pressed(KeyCode::G) {
             show_chunks = !show_chunks;
         }
-
-        let mouse = Vec2::from(mouse_position());
-        camera.handle_input(mouse, get_frame_time());
-
-        let hovered_button = button_under(mouse);
-        if is_mouse_button_pressed(MouseButton::Left) {
-            // `if let Some(i) = x` runs the block only when x holds a value.
-            if let Some(i) = hovered_button {
-                selected = Material::PICKER[i];
-            }
+        if !is_mouse_button_down(MouseButton::Left) {
+            mouse_held_from_menu = false;
         }
+        let playing = mode == Mode::Game && !menu_open;
+        show_mouse(!playing); // the crosshair replaces the pointer
 
-        // Left mouse paints the selected material, right mouse always erases.
-        let brush = if hovered_button.is_some() {
-            None
-        } else if is_mouse_button_down(MouseButton::Right) {
-            Some(Material::Empty)
-        } else if is_mouse_button_down(MouseButton::Left) {
-            Some(selected)
-        } else {
-            None
-        };
-
-        // `match` is like a `switch` that must cover every case.
-        match brush {
-            Some(material) => {
-                let world_pos = camera.screen_to_world(mouse).floor();
-                let cell = (world_pos.x as i32, world_pos.y as i32);
-                let from = last_brush_cell.unwrap_or(cell);
-                paint_line(&mut world, from, cell, material);
-                last_brush_cell = Some(cell);
+        if !menu_open && !mouse_held_from_menu {
+            match mode {
+                Mode::Sandbox => {
+                    if is_key_pressed(KeyCode::C) {
+                        world.clear();
+                    }
+                    camera.handle_input(mouse, frame_time);
+                    sandbox.handle_input(&mut world, &camera, mouse);
+                }
+                Mode::Game => {
+                    let keys = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3];
+                    for (key, weapon) in keys.into_iter().zip(Weapon::ALL) {
+                        if is_key_pressed(key) {
+                            arsenal.selected = weapon;
+                        }
+                    }
+                    camera.zoom_with_wheel(mouse);
+                }
             }
-            None => last_brush_cell = None,
         }
 
         // ---------- Simulation ----------
         // Run as many fixed-size steps as fit in the time that has passed.
         // The cap stops a long hiccup (e.g. dragging the window) from causing
-        // a burst of catch-up steps.
+        // a burst of catch-up steps. Everything stands still while the menu
+        // is open.
         let step_time = 1.0 / STEPS_PER_SECOND;
-        unsimulated_time = (unsimulated_time + get_frame_time()).min(step_time * 4.0);
+        if menu_open {
+            unsimulated_time = 0.0;
+        } else {
+            unsimulated_time = (unsimulated_time + frame_time).min(step_time * 4.0);
+        }
+        let aim = camera.screen_to_world(mouse);
         while unsimulated_time >= step_time {
+            // `if let Some(p) = &mut player` = "if there is a player, call it p".
+            if playing && let Some(p) = &mut player {
+                p.update(&world, &read_player_input(aim));
+                let trigger = is_mouse_button_down(MouseButton::Left) && !mouse_held_from_menu;
+                arsenal.update(trigger, p.muzzle(), p.aim_direction(), &mut particles);
+            }
+            particles.update(&mut world);
             world.update();
             unsimulated_time -= step_time;
+        }
+        if playing && let Some(p) = &player {
+            camera.follow(p.center(), frame_time);
         }
 
         // ---------- Drawing ----------
@@ -307,24 +264,34 @@ async fn main() {
             edge_color,
         );
 
+        if let Some(p) = &player {
+            p.draw(&camera, arsenal.selected.color());
+        }
+        particles.draw(&camera);
+
         let stats = if show_chunks {
-            draw_chunk_debug(&world, &camera)
+            format!(
+                "{}, {} particles",
+                draw_chunk_debug(&world, &camera),
+                particles.len()
+            )
         } else {
             String::new()
         };
 
-        if hovered_button.is_none() {
-            let radius = (BRUSH_RADIUS as f32 + 0.5) * camera.scale();
-            draw_circle_lines(
-                mouse.x,
-                mouse.y,
-                radius,
-                1.0,
-                Color::from_rgba(255, 255, 255, 120),
-            );
-        }
-
-        draw_toolbar(selected);
+        let help = match mode {
+            Mode::Sandbox => {
+                sandbox.draw(&camera, mouse);
+                "Left: paint  Right: erase  1-9: material  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  Esc: menu"
+            }
+            Mode::Game => {
+                draw_weapon_bar(arsenal.selected);
+                if playing {
+                    draw_crosshair(mouse);
+                }
+                "A/D: run  W/Space: jump  Right mouse: fly  Left mouse: shoot  1-3: weapon  Scroll: zoom  Esc: menu"
+            }
+        };
 
         // Text at the bottom, on a see-through dark bar so it stays readable
         // over sand and water. The bar is taller when the stats line is shown.
@@ -337,10 +304,7 @@ async fn main() {
             Color::from_rgba(0, 0, 0, 150),
         );
         draw_text(&stats, TOOLBAR_MARGIN, screen_height() - 36.0, 20.0, WHITE);
-        let help = format!(
-            "Left: paint  Right: erase  1-9: material  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  {} FPS",
-            get_fps()
-        );
+        let help = format!("{help}  {} FPS", get_fps());
         draw_text(
             &help,
             TOOLBAR_MARGIN,
@@ -348,6 +312,24 @@ async fn main() {
             20.0,
             LIGHTGRAY,
         );
+
+        if menu_open && let Some(chosen) = menu::draw_menu(mode) {
+            if chosen == Mode::Game && player.is_none() {
+                // Drop the player in from the top of the view.
+                // (Kept inside the world, for when the view is bigger than it.)
+                let view_top = camera.screen_to_world(vec2(screen_width() / 2.0, 0.0));
+                let spawn = vec2(
+                    view_top
+                        .x
+                        .clamp(player::WIDTH, WORLD_WIDTH as f32 - player::WIDTH),
+                    (view_top.y + SPAWN_BELOW_VIEW_TOP).max(player::HEIGHT + 1.0),
+                );
+                player = Some(Player::new(spawn));
+            }
+            mode = chosen;
+            mouse_held_from_menu = true;
+            menu_open = false;
+        }
 
         next_frame().await;
     }

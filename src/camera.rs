@@ -23,6 +23,9 @@ const PAN_SPEED: f32 = 900.0;
 /// so the floor isn't hidden behind the help text at the bottom of the screen.
 const BOTTOM_MARGIN: f32 = 60.0;
 
+/// How quickly the camera catches up with the player (higher = faster).
+const FOLLOW_SPEED: f32 = 8.0;
+
 pub struct Camera {
     /// The point of the world (in cells) shown at the center of the screen.
     center: Vec2,
@@ -67,6 +70,21 @@ impl Camera {
 
     /// Pans with WASD / arrow keys and zooms with the scroll wheel.
     pub fn handle_input(&mut self, mouse: Vec2, frame_time: f32) {
+        self.pan_with_keys(frame_time);
+        self.zoom_with_wheel(mouse);
+    }
+
+    /// Moves smoothly toward `target` (a world position), so it ends up in
+    /// the middle of the screen.
+    pub fn follow(&mut self, target: Vec2, frame_time: f32) {
+        // Covers a share of the remaining distance each frame. Using `exp`
+        // makes it the same speed at any frame rate.
+        let share = 1.0 - (-FOLLOW_SPEED * frame_time).exp();
+        self.center += (target - self.center) * share;
+        self.keep_in_world();
+    }
+
+    fn pan_with_keys(&mut self, frame_time: f32) {
         let mut direction = Vec2::ZERO;
         if is_key_down(KeyCode::A) || is_key_down(KeyCode::Left) {
             direction.x -= 1.0;
@@ -81,7 +99,11 @@ impl Camera {
             direction.y += 1.0;
         }
         self.center += direction * PAN_SPEED * frame_time / self.scale();
+        self.keep_in_world();
+    }
 
+    /// Zooms with the scroll wheel, toward the mouse pointer.
+    pub fn zoom_with_wheel(&mut self, mouse: Vec2) {
         self.unused_scroll += mouse_wheel().1;
         while self.unused_scroll >= SCROLL_PER_ZOOM_LEVEL {
             self.unused_scroll -= SCROLL_PER_ZOOM_LEVEL;

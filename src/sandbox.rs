@@ -1,0 +1,184 @@
+//! Sandbox mode: paint materials with the mouse.
+
+use macroquad::prelude::*;
+
+use crate::camera::Camera;
+use crate::material::Material;
+use crate::world::World;
+
+/// Brush radius, in cells.
+const BRUSH_RADIUS: i32 = 4;
+
+/// Picker buttons in the top-left corner (screen coordinates).
+const BUTTON_WIDTH: f32 = 84.0;
+const BUTTON_HEIGHT: f32 = 30.0;
+const BUTTON_GAP: f32 = 6.0;
+pub const TOOLBAR_MARGIN: f32 = 10.0;
+
+const NUMBER_KEYS: [KeyCode; 9] = [
+    KeyCode::Key1,
+    KeyCode::Key2,
+    KeyCode::Key3,
+    KeyCode::Key4,
+    KeyCode::Key5,
+    KeyCode::Key6,
+    KeyCode::Key7,
+    KeyCode::Key8,
+    KeyCode::Key9,
+];
+
+pub struct Sandbox {
+    selected: Material,
+    /// Where the brush was last frame, to fill the gap when the mouse moves
+    /// fast. `None` when not painting.
+    last_brush_cell: Option<(i32, i32)>,
+}
+
+impl Sandbox {
+    pub fn new() -> Sandbox {
+        Sandbox {
+            selected: Material::Sand,
+            last_brush_cell: None,
+        }
+    }
+
+    /// Picks materials (number keys, toolbar) and paints: left mouse paints
+    /// the selected material, right mouse always erases.
+    pub fn handle_input(&mut self, world: &mut World, camera: &Camera, mouse: Vec2) {
+        for (i, key) in NUMBER_KEYS.into_iter().enumerate() {
+            if is_key_pressed(key) {
+                self.selected = Material::PICKER[i];
+            }
+        }
+
+        let hovered_button = button_under(mouse);
+        if is_mouse_button_pressed(MouseButton::Left)
+            // `if let Some(i) = x` runs the block only when x holds a value.
+            && let Some(i) = hovered_button
+        {
+            self.selected = Material::PICKER[i];
+        }
+
+        let brush = if hovered_button.is_some() {
+            None
+        } else if is_mouse_button_down(MouseButton::Right) {
+            Some(Material::Empty)
+        } else if is_mouse_button_down(MouseButton::Left) {
+            Some(self.selected)
+        } else {
+            None
+        };
+
+        // `match` is like a `switch` that must cover every case.
+        match brush {
+            Some(material) => {
+                let world_pos = camera.screen_to_world(mouse).floor();
+                let cell = (world_pos.x as i32, world_pos.y as i32);
+                let from = self.last_brush_cell.unwrap_or(cell);
+                paint_line(world, from, cell, material);
+                self.last_brush_cell = Some(cell);
+            }
+            None => self.last_brush_cell = None,
+        }
+    }
+
+    /// Draws the material picker and the brush outline.
+    pub fn draw(&self, camera: &Camera, mouse: Vec2) {
+        if button_under(mouse).is_none() {
+            let radius = (BRUSH_RADIUS as f32 + 0.5) * camera.scale();
+            draw_circle_lines(
+                mouse.x,
+                mouse.y,
+                radius,
+                1.0,
+                Color::from_rgba(255, 255, 255, 120),
+            );
+        }
+
+        for (i, &material) in Material::PICKER.iter().enumerate() {
+            let label = format!("{} {}", i + 1, material.name());
+            let rect = button_rect(i);
+            draw_button(rect, &label, material == self.selected);
+
+            // Color swatch
+            let [r, g, b] = material.color();
+            let swatch = Rect::new(rect.x + 7.0, rect.y + 7.0, 16.0, 16.0);
+            draw_rectangle(
+                swatch.x,
+                swatch.y,
+                swatch.w,
+                swatch.h,
+                Color::from_rgba(r, g, b, 255),
+            );
+            if material == Material::Empty {
+                // The eraser's swatch would be invisible, so draw an X instead.
+                let (x1, y1, x2, y2) = (swatch.x, swatch.y, swatch.right(), swatch.bottom());
+                draw_line(x1, y1, x2, y2, 2.0, LIGHTGRAY);
+                draw_line(x2, y1, x1, y2, 2.0, LIGHTGRAY);
+            }
+        }
+    }
+}
+
+/// Toolbar button `index`, counted from the left.
+pub fn button_rect(index: usize) -> Rect {
+    Rect::new(
+        TOOLBAR_MARGIN + index as f32 * (BUTTON_WIDTH + BUTTON_GAP),
+        TOOLBAR_MARGIN,
+        BUTTON_WIDTH,
+        BUTTON_HEIGHT,
+    )
+}
+
+/// A toolbar button: dark box, label (leaving room for a swatch on the
+/// left), and a white frame when selected.
+pub fn draw_button(rect: Rect, label: &str, selected: bool) {
+    draw_rectangle(
+        rect.x,
+        rect.y,
+        rect.w,
+        rect.h,
+        Color::from_rgba(0, 0, 0, 170),
+    );
+    draw_text(label, rect.x + 30.0, rect.y + 21.0, 20.0, WHITE);
+    if selected {
+        draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, 2.0, WHITE);
+    }
+}
+
+/// The index of the picker button under the mouse, if any.
+fn button_under(mouse: Vec2) -> Option<usize> {
+    (0..Material::PICKER.len()).find(|&i| button_rect(i).contains(mouse))
+}
+
+/// Fills a circle of cells with `material`. Materials only fill empty cells
+/// (so painting water over stone keeps the stone); the eraser clears anything.
+/// Fire also sets wood and oil inside the circle on fire.
+fn paint_circle(world: &mut World, center_x: i32, center_y: i32, material: Material) {
+    for dy in -BRUSH_RADIUS..=BRUSH_RADIUS {
+        for dx in -BRUSH_RADIUS..=BRUSH_RADIUS {
+            if dx * dx + dy * dy > BRUSH_RADIUS * BRUSH_RADIUS {
+                continue; // corner of the square, outside the circle
+            }
+            let (x, y) = (center_x + dx, center_y + dy);
+            if material == Material::Empty || world.get(x, y) == Some(Material::Empty) {
+                world.set(x, y, material);
+            } else if material == Material::Fire {
+                world.ignite(x, y);
+            }
+        }
+    }
+}
+
+/// Paints circles along the line between two cells. When the mouse moves
+/// fast, it jumps many cells between frames; this fills in the gap.
+fn paint_line(world: &mut World, from: (i32, i32), to: (i32, i32), material: Material) {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let steps = dx.abs().max(dy.abs()).max(1);
+    for i in 0..=steps {
+        let t = i as f32 / steps as f32;
+        let x = from.0 + (dx as f32 * t).round() as i32;
+        let y = from.1 + (dy as f32 * t).round() as i32;
+        paint_circle(world, x, y, material);
+    }
+}

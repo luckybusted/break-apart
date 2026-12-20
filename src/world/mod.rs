@@ -177,9 +177,20 @@ impl World {
         self.wake_around(x, y);
     }
 
+    /// Puts a fresh cell of `material` at (x, y), but only into empty space
+    /// or a gas (so a water drop landing on stone doesn't replace the stone).
+    /// Returns true if it was placed.
+    pub fn place(&mut self, x: i32, y: i32, material: Material) -> bool {
+        if !self.is_open(x, y) {
+            return false;
+        }
+        self.set(x, y, material);
+        true
+    }
+
     /// True if (x, y) is empty space or a gas: something falling passes
     /// straight through it.
-    fn is_open(&self, x: i32, y: i32) -> bool {
+    pub fn is_open(&self, x: i32, y: i32) -> bool {
         self.get(x, y)
             .is_some_and(|m| m == Material::Empty || m.is_gas())
     }

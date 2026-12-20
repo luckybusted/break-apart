@@ -42,7 +42,14 @@ sandbox mode where you paint materials and destroy things.
 3. **Chunks** (64×64) with dirty rectangles: only cells near recent changes are
    simulated; when water moves, its whole row and the row above are woken, because
    water reacts to changes far along the surface. Camera with pan/zoom.
-4. **Later:** heat/temperature,
+4. **Modes and player:** an Esc menu switches between sandbox (painting) and game
+   mode. The player (`src/player.rs`) is a box that moves freely and collides with
+   solid cells; it walks up small steps and climbs out when buried. Right mouse =
+   jetpack. Weapons (`src/weapons.rs`): gun, flamethrower, water hose, keys 1-3.
+   **Particles** (`src/particles.rs`) fly freely (bullets, flames, drops, chips,
+   sparks) and only change the grid when they hit something. Bullets break cells
+   and lose power by material hardness (sand 1, wood 3, stone 6).
+5. **Later:** heat/temperature,
    rigid bodies made of pixels (outline via marching squares → physics
    shape, break apart by flood fill), a player character that collides with the grid,
    and shooting/explosions.
@@ -52,7 +59,7 @@ sandbox mode where you paint materials and destroy things.
       paint with the mouse, sand falls and water flows correctly.
 - [x] Step 2: chunks/dirty rects for a bigger world.
 - [x] Step 3: fire, smoke/gas, material reactions.
-- [ ] Step 4: player + camera, shooting that destroys pixels.
+- [x] Step 4: player + camera, shooting that destroys pixels.
 - [ ] Step 5: rigid bodies made of pixels that break apart (rapier2d).
 - [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load).
 

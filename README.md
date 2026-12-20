@@ -36,7 +36,36 @@ cargo run --release
 `cargo run` is already optimized enough to run smoothly. `--release` is only
 worth it for very busy scenes. The game has no command-line options.
 
-## Controls
+## Modes
+
+The game starts with a menu. Press `Esc` at any time to open it again and
+switch between the two modes. Everything stands still while the menu is open.
+
+- **Sandbox:** paint materials into the world with the mouse.
+- **Game:** play as a little figure that runs, flies and shoots. The world
+  you built in the sandbox stays, so you can build something and then
+  destroy it.
+
+## Game controls
+
+| Input                    | Action                                          |
+| ------------------------ | ----------------------------------------------- |
+| `A` `D` / arrows         | Run left and right (walks up small steps)       |
+| `W` / `Space` / up arrow | Jump                                            |
+| Right mouse button       | Fly (jetpack): hold to rise, let go to come down |
+| Left mouse button        | Shoot toward the crosshair                      |
+| `1` `2` `3`              | Choose a weapon                                 |
+| Scroll wheel / trackpad  | Zoom in and out                                 |
+
+The camera follows the player, and the player faces where you aim.
+
+| Weapon       | What it does                                                    |
+| ------------ | --------------------------------------------------------------- |
+| Gun          | Bullets that break what they hit. They dig deep into sand, less into wood, and only chip stone (with sparks). Broken pieces fly off and land as rubble. Bullets pass through water. |
+| Flamethrower | Sprays flames that set wood and oil on fire. Water puts them out. |
+| Water hose   | Sprays water that lands as normal water. Puts out fires.        |
+
+## Sandbox controls
 
 | Input                    | Action                                          |
 | ------------------------ | ----------------------------------------------- |
@@ -87,7 +116,12 @@ water levels out, and settled areas go to sleep.
 
 | File              | Contents                                                     |
 | ----------------- | ------------------------------------------------------------ |
-| `src/main.rs`     | Window, main loop, input, painting, toolbar and debug drawing |
+| `src/main.rs`     | Window, main loop, switching modes, drawing                  |
+| `src/menu.rs`     | The Esc menu: choose sandbox or game mode                    |
+| `src/sandbox.rs`  | Sandbox mode: material picker and painting                   |
+| `src/player.rs`   | The player: running, jumping, flying, collision with the world |
+| `src/weapons.rs`  | The three weapons                                            |
+| `src/particles.rs` | Bullets, flames, water drops, chips and sparks flying freely |
 | `src/world/mod.rs`     | The cell grid, chunk waking and moving cells around      |
 | `src/world/falling.rs` | Gravity: falling and flying up (splashes)                |
 | `src/world/sand.rs`    | Sand                                                     |
@@ -104,7 +138,7 @@ water levels out, and settled areas go to sleep.
 - [x] Step 1: pixel grid, material picker, painting, falling sand and flowing water
 - [x] Step 2: chunks with dirty rectangles for a bigger world, camera
 - [x] Step 3: fire, smoke/gas, material reactions
-- [ ] Step 4: player and camera following, shooting that destroys pixels
+- [x] Step 4: player and camera following, shooting that destroys pixels
 - [ ] Step 5: rigid bodies made of pixels that break apart (rapier2d)
 - [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load)
 
