@@ -24,7 +24,7 @@ const BRUSH_RADIUS: i32 = 4;
 const STEPS_PER_SECOND: f32 = 60.0;
 
 /// Picker buttons in the top-left corner (screen coordinates).
-const BUTTON_WIDTH: f32 = 96.0;
+const BUTTON_WIDTH: f32 = 84.0;
 const BUTTON_HEIGHT: f32 = 30.0;
 const BUTTON_GAP: f32 = 6.0;
 const TOOLBAR_MARGIN: f32 = 10.0;
@@ -57,6 +57,7 @@ fn button_under(mouse: Vec2) -> Option<usize> {
 
 /// Fills a circle of cells with `material`. Materials only fill empty cells
 /// (so painting water over stone keeps the stone); the eraser clears anything.
+/// Fire also sets wood and oil inside the circle on fire.
 fn paint_circle(world: &mut World, center_x: i32, center_y: i32, material: Material) {
     for dy in -BRUSH_RADIUS..=BRUSH_RADIUS {
         for dx in -BRUSH_RADIUS..=BRUSH_RADIUS {
@@ -66,6 +67,8 @@ fn paint_circle(world: &mut World, center_x: i32, center_y: i32, material: Mater
             let (x, y) = (center_x + dx, center_y + dy);
             if material == Material::Empty || world.get(x, y) == Some(Material::Empty) {
                 world.set(x, y, material);
+            } else if material == Material::Fire {
+                world.ignite(x, y);
             }
         }
     }
@@ -208,7 +211,17 @@ async fn main() {
 
     loop {
         // ---------- Input ----------
-        let keys = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4];
+        let keys = [
+            KeyCode::Key1,
+            KeyCode::Key2,
+            KeyCode::Key3,
+            KeyCode::Key4,
+            KeyCode::Key5,
+            KeyCode::Key6,
+            KeyCode::Key7,
+            KeyCode::Key8,
+            KeyCode::Key9,
+        ];
         for (i, key) in keys.into_iter().enumerate() {
             if is_key_pressed(key) {
                 selected = Material::PICKER[i];
@@ -325,7 +338,7 @@ async fn main() {
         );
         draw_text(&stats, TOOLBAR_MARGIN, screen_height() - 36.0, 20.0, WHITE);
         let help = format!(
-            "Left: paint  Right: erase  1-4: material  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  {} FPS",
+            "Left: paint  Right: erase  1-9: material  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  {} FPS",
             get_fps()
         );
         draw_text(

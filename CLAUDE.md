@@ -25,15 +25,25 @@ sandbox mode where you paint materials and destroy things.
    - Water: falls; on hard landings splashes up or gets sideways momentum (waves);
      flows toward the nearest lower spot along the surface; simplified pressure
      (`level_out`) moves water from the top of a body to its edge. Tuning constants
-     are at the top of `src/world.rs`.
-   - Stone: static.
+     are at the top of each file in `src/world/`.
+   - Oil: a liquid lighter than water (floats on it); burns.
+   - Stone, wood: static. Wood catches fire and becomes an ember (burning wood).
+     Only flammable cells touching air (empty or gas) catch fire, so wood burns
+     from the outside in and water can always reach the burning part.
+   - Gases (smoke, steam, and flames, which count as gas) rise and pass through
+     liquids; falling things pass through them. Fire, embers, smoke and steam
+     have a `life` that counts down; then they turn into smoke / nothing (steam
+     sometimes condenses back into water). Water puts out fire and partly turns
+     into steam.
+   - Code: `src/world/mod.rs` holds the grid and moving cells; one file per topic
+     (falling, sand, liquid, fire, gas) plus `tests.rs`.
 2. **Rendering:** write the grid into one image/texture each frame and draw it scaled
    up with nearest-neighbor filtering for the pixel look.
 3. **Chunks** (64×64) with dirty rectangles: only cells near recent changes are
    simulated; when water moves, its whole row and the row above are woken, because
    water reacts to changes far along the surface. Camera with pan/zoom.
-4. **Later:** fire/heat/gas
-   and reactions, rigid bodies made of pixels (outline via marching squares → physics
+4. **Later:** heat/temperature,
+   rigid bodies made of pixels (outline via marching squares → physics
    shape, break apart by flood fill), a player character that collides with the grid,
    and shooting/explosions.
 
@@ -41,7 +51,7 @@ sandbox mode where you paint materials and destroy things.
 - [x] **Step 1:** window + pixel grid, material picker (sand, water, stone, eraser),
       paint with the mouse, sand falls and water flows correctly.
 - [x] Step 2: chunks/dirty rects for a bigger world.
-- [ ] Step 3: fire, smoke/gas, material reactions.
+- [x] Step 3: fire, smoke/gas, material reactions.
 - [ ] Step 4: player + camera, shooting that destroys pixels.
 - [ ] Step 5: rigid bodies made of pixels that break apart (rapier2d).
 - [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load).

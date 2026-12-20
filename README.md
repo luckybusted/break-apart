@@ -42,7 +42,7 @@ worth it for very busy scenes. The game has no command-line options.
 | ------------------------ | ----------------------------------------------- |
 | Left mouse button        | Paint the selected material                     |
 | Right mouse button       | Erase                                           |
-| `1` `2` `3` `4`          | Select sand, water, stone or eraser             |
+| `1` to `9`               | Select a material (in toolbar order; 9 = eraser) |
 | Click a toolbar button   | Select that material (top-left corner)          |
 | `W` `A` `S` `D` / arrows | Move the camera                                 |
 | Scroll wheel / trackpad  | Zoom in and out (toward the mouse pointer)      |
@@ -50,15 +50,21 @@ worth it for very busy scenes. The game has no command-line options.
 | `C`                      | Clear the world                                 |
 
 Painting only fills empty cells, so painting water over stone leaves the
-stone alone. The eraser removes anything.
+stone alone. The eraser removes anything. Painting fire over wood or oil sets
+it on fire.
 
 ## Materials
 
 | Material | Behavior                                                           |
 | -------- | ------------------------------------------------------------------ |
 | Sand     | Falls faster and faster, loosening into single grains as it drops. Slides diagonally into piles. Sinks slowly through water, grain by grain. |
-| Water    | Falls, and splashes and makes waves when it lands hard. Flows toward the lowest point it can reach and quickly settles into a flat surface. Makes way when sand sinks into it. |
-| Stone    | Never moves. Use it to build walls and containers.                 |
+| Water    | Falls, and splashes and makes waves when it lands hard. Flows toward the lowest point it can reach and quickly settles into a flat surface. Makes way when sand sinks into it. Puts out fire, and partly boils into steam doing so. |
+| Oil      | A liquid that floats on water. Catches fire very easily and burns up quickly. |
+| Stone    | Never moves and doesn't burn. Use it to build walls and containers. |
+| Wood     | Never moves. Catches fire from flames next to it, but only on its surface: fire needs air, so it eats into wood from the outside, layer by layer. Burning wood glows, sends up flames and spreads the fire. Water puts it out. |
+| Fire     | Flickers upward and burns out quickly, often leaving smoke. Sets wood and oil next to it on fire. |
+| Smoke    | Rises and drifts, bubbles up through liquids, and fades away.     |
+| Steam    | Rises like smoke. When it fades, some of it turns back into water and rains down. |
 
 ## Chunk debug view
 
@@ -82,7 +88,13 @@ water levels out, and settled areas go to sleep.
 | File              | Contents                                                     |
 | ----------------- | ------------------------------------------------------------ |
 | `src/main.rs`     | Window, main loop, input, painting, toolbar and debug drawing |
-| `src/world.rs`    | The cell grid and the simulation rules (plus their tests)    |
+| `src/world/mod.rs`     | The cell grid, chunk waking and moving cells around      |
+| `src/world/falling.rs` | Gravity: falling and flying up (splashes)                |
+| `src/world/sand.rs`    | Sand                                                     |
+| `src/world/liquid.rs`  | Water and oil: flowing, waves and pressure               |
+| `src/world/fire.rs`    | Fire, burning wood, and what fire does to its neighbors  |
+| `src/world/gas.rs`     | Smoke and steam                                          |
+| `src/world/tests.rs`   | Tests for the simulation                                 |
 | `src/chunk.rs`    | Chunks and dirty rectangles: which areas need simulating     |
 | `src/material.rs` | The materials and their colors and properties                |
 | `src/camera.rs`   | Camera position, zoom and screen/world coordinate conversion |
@@ -91,7 +103,7 @@ water levels out, and settled areas go to sleep.
 
 - [x] Step 1: pixel grid, material picker, painting, falling sand and flowing water
 - [x] Step 2: chunks with dirty rectangles for a bigger world, camera
-- [ ] Step 3: fire, smoke/gas, material reactions
+- [x] Step 3: fire, smoke/gas, material reactions
 - [ ] Step 4: player and camera following, shooting that destroys pixels
 - [ ] Step 5: rigid bodies made of pixels that break apart (rapier2d)
 - [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load)
