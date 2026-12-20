@@ -89,11 +89,29 @@ it on fire.
 | Sand     | Falls faster and faster, loosening into single grains as it drops. Slides diagonally into piles. Sinks slowly through water, grain by grain. |
 | Water    | Falls, and splashes and makes waves when it lands hard. Flows toward the lowest point it can reach and quickly settles into a flat surface. Makes way when sand sinks into it. Puts out fire, and partly boils into steam doing so. |
 | Oil      | A liquid that floats on water. Catches fire very easily and burns up quickly. |
-| Stone    | Never moves and doesn't burn. Use it to build walls and containers. |
-| Wood     | Never moves. Catches fire from flames next to it, but only on its surface: fire needs air, so it eats into wood from the outside, layer by layer. Burning wood glows, sends up flames and spreads the fire. Water puts it out. |
+| Stone    | Stays where you paint it and doesn't burn. Use it to build walls and containers. Heavy: sinks in water. |
+| Wood     | Stays where you paint it. Light: floats on water. Catches fire from flames next to it, but only on its surface: fire needs air, so it eats into wood from the outside, layer by layer. Burning wood glows, sends up flames and spreads the fire. Water puts it out. |
 | Fire     | Flickers upward and burns out quickly, often leaving smoke. Sets wood and oil next to it on fire. |
 | Smoke    | Rises and drifts, bubbles up through liquids, and fades away.     |
 | Steam    | Rises like smoke. When it fades, some of it turns back into water and rains down. |
+
+## Breaking things apart
+
+Stone and wood stay exactly where you paint them, even floating in the sky.
+They only fall when a piece gets cut off, by shooting, erasing or burning:
+
+- A piece that is still connected to the floor, the left or right edge, or
+  the top of the world stays.
+- A piece that isn't connected to anything falls as a loose object: it
+  tumbles, rotates, bounces and lands, with the weight of its material.
+- If none of the pieces is connected to anything (a structure floating in
+  the sky), the biggest piece stays and the smaller ones fall.
+
+Loose objects are still made of normal cells: you can shoot them into
+smaller pieces, set them on fire, and stand on them. Wood floats on water and
+oil, stone sinks. Falling objects push water and sand out of the way. Very
+small pieces fly off as chips instead. Only cut-off pieces fall: a heavy
+overhang held by one thin connection still holds (there's no stress yet).
 
 ## Chunk debug view
 
@@ -122,6 +140,7 @@ water levels out, and settled areas go to sleep.
 | `src/player.rs`   | The player: running, jumping, flying, collision with the world |
 | `src/weapons.rs`  | The three weapons                                            |
 | `src/particles.rs` | Bullets, flames, water drops, chips and sparks flying freely |
+| `src/bodies.rs`   | Loose objects: cut-off pieces that fall and tumble (rapier2d physics) |
 | `src/world/mod.rs`     | The cell grid, chunk waking and moving cells around      |
 | `src/world/falling.rs` | Gravity: falling and flying up (splashes)                |
 | `src/world/sand.rs`    | Sand                                                     |
@@ -139,7 +158,7 @@ water levels out, and settled areas go to sleep.
 - [x] Step 2: chunks with dirty rectangles for a bigger world, camera
 - [x] Step 3: fire, smoke/gas, material reactions
 - [x] Step 4: player and camera following, shooting that destroys pixels
-- [ ] Step 5: rigid bodies made of pixels that break apart (rapier2d)
+- [x] Step 5: rigid bodies made of pixels that break apart (rapier2d)
 - [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load)
 
 ## Credits

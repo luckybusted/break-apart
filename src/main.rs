@@ -1,6 +1,7 @@
 // `mod` tells Rust that these files are part of the program:
 // `mod camera;` means "compile src/camera.rs as the module `camera`"
 // (or src/world/mod.rs for a module that is a folder, like `world`).
+mod bodies;
 mod camera;
 mod chunk;
 mod material;
@@ -13,6 +14,7 @@ mod world;
 
 use macroquad::prelude::*;
 
+use bodies::Bodies;
 use camera::Camera;
 use chunk::CHUNK_SIZE;
 use menu::Mode;
@@ -152,6 +154,7 @@ async fn main() {
     let mut world = World::new(WORLD_WIDTH, WORLD_HEIGHT);
     let mut camera = Camera::new(WORLD_WIDTH, WORLD_HEIGHT);
     let mut particles = Particles::new();
+    let mut bodies = Bodies::new(&world);
     let mut sandbox = Sandbox::new();
     let mut arsenal = Arsenal::new();
     // `Option<Player>`: there's no player until game mode is first chosen.
@@ -193,6 +196,7 @@ async fn main() {
                 Mode::Sandbox => {
                     if is_key_pressed(KeyCode::C) {
                         world.clear();
+                        bodies.clear();
                     }
                     camera.handle_input(mouse, frame_time);
                     sandbox.handle_input(&mut world, &camera, mouse);
@@ -230,6 +234,7 @@ async fn main() {
             }
             particles.update(&mut world);
             world.update();
+            bodies.update(&mut world, &mut particles);
             unsimulated_time -= step_time;
         }
         if playing && let Some(p) = &player {
@@ -271,9 +276,10 @@ async fn main() {
 
         let stats = if show_chunks {
             format!(
-                "{}, {} particles",
+                "{}, {} particles, {} objects",
                 draw_chunk_debug(&world, &camera),
-                particles.len()
+                particles.len(),
+                bodies.len()
             )
         } else {
             String::new()

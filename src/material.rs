@@ -131,6 +131,26 @@ impl Material {
         matches!(self, Material::Fire | Material::Smoke | Material::Steam)
     }
 
+    /// Materials that hold together as one structure: stone, wood and
+    /// burning wood. A piece of structure that gets cut off from everything
+    /// falls as a loose object. (Sand is solid too, but it's loose grains.)
+    pub fn is_structure(self) -> bool {
+        matches!(self, Material::Stone | Material::Wood | Material::Ember)
+    }
+
+    /// The weight of one cell of a loose object, or of the liquid it floats
+    /// in. Water is 1: lighter things float on it, heavier ones sink.
+    pub fn weight(self) -> f32 {
+        match self {
+            Material::Stone => 2.5,
+            Material::Wood => 0.55,
+            Material::Ember => 0.45,
+            Material::Water => 1.0,
+            Material::Oil => 0.8,
+            _ => 0.0,
+        }
+    }
+
     /// Solid things: the player stands on them and bullets break them.
     pub fn is_solid(self) -> bool {
         matches!(

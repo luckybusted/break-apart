@@ -5,6 +5,7 @@ edition = "2024"
 
 [dependencies]
 macroquad = "0.4.16"
+rapier2d = "0.36.1"
 
 # Optimize a little even in debug builds (`cargo run`), and optimize
 # dependencies fully. Unoptimized Rust can be 10-50x slower, which a

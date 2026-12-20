@@ -1,6 +1,6 @@
 //! The cell grid and the falling-sand simulation.
 
-use macroquad::prelude::Image;
+use macroquad::prelude::{Image, Vec2};
 use macroquad::rand::gen_range;
 
 use crate::chunk::{CHUNK_SIZE, CellRect, Chunk};
@@ -37,10 +37,13 @@ pub struct Cell {
     /// Fire, embers, smoke and steam: how many more steps until it burns
     /// out or fades away.
     life: u16,
+    /// Which loose object (see bodies.rs) this cell is part of, or 0 if it
+    /// belongs to the static world.
+    pub body: u32,
 }
 
 impl Cell {
-    const EMPTY: Cell = Cell {
+    pub const EMPTY: Cell = Cell {
         material: Material::Empty,
         shade: 0,
         last_moved: 0,
@@ -48,6 +51,7 @@ impl Cell {
         flow: 1,
         momentum: 0,
         life: 0,
+        body: 0,
     };
 
     /// A fresh cell of `material`, with a random shade and lifetime.
@@ -60,7 +64,20 @@ impl Cell {
             flow: random_direction() as i8,
             momentum: 0,
             life: material.random_life(),
+            body: 0,
         }
+    }
+
+    /// Part of the static world's solid ground: something loose objects
+    /// collide with. (Cells of loose objects don't count.)
+    pub fn is_static_solid(self) -> bool {
+        self.material.is_solid() && self.body == 0
+    }
+
+    /// Part of a static structure: stone, wood or burning wood that isn't
+    /// part of a loose object.
+    pub fn is_static_structure(self) -> bool {
+        self.material.is_structure() && self.body == 0
     }
 
     /// The cell's on-screen color as [red, green, blue, alpha].
@@ -110,6 +127,23 @@ pub struct World {
     chunks_x: usize,
     /// Counts simulation steps. Also decides the scan direction.
     step: u32,
+    /// Per chunk: goes up by one whenever a cell in the chunk turns solid or
+    /// stops being solid. The loose objects' physics uses it to know when
+    /// to rebuild the shape of the ground (see bodies.rs).
+    solid_versions: Vec<u32>,
+    /// Cells of static structure (stone, wood) that were destroyed since
+    /// bodies.rs last looked. It checks whether that cut a piece off.
+    pub removed_structure: Vec<(i32, i32)>,
+    /// Bullets that hit loose objects since bodies.rs last looked: which
+    /// object, where, and how hard (so it can push the object).
+    pub body_hits: Vec<BodyHit>,
+}
+
+/// A bullet hitting a loose object.
+pub struct BodyHit {
+    pub body: u32,
+    pub point: Vec2,
+    pub impulse: Vec2,
 }
 
 impl World {
@@ -129,6 +163,9 @@ impl World {
             chunks: vec![fresh_chunk; chunks_x * chunks_y],
             chunks_x,
             step: 0,
+            solid_versions: vec![0; chunks_x * chunks_y],
+            removed_structure: Vec::new(),
+            body_hits: Vec::new(),
         }
     }
 
@@ -160,21 +197,89 @@ impl World {
         if self.get(x, y).is_none_or(|current| current == material) {
             return;
         }
+        self.replace(x, y, Cell::new(material));
+    }
+
+    /// Writes `new` into (x, y), and keeps track of what that changes.
+    fn replace(&mut self, x: i32, y: i32, new: Cell) {
         let index = self.index(x, y);
-        self.cells[index] = Cell::new(material);
+        let old = self.cells[index];
+        if old.is_static_structure() && !new.is_static_structure() {
+            self.removed_structure.push((x, y));
+        }
+        self.write(x, y, new);
+    }
+
+    /// Writes `new` into (x, y) and wakes its neighbors. Unlike `replace`,
+    /// destroying structure here doesn't count as a cut (bodies.rs uses
+    /// this when it lifts cells out of the grid on purpose).
+    fn write(&mut self, x: i32, y: i32, new: Cell) {
+        let index = self.index(x, y);
+        let old = self.cells[index];
+        if old.is_static_solid() != new.is_static_solid() {
+            self.solid_changed(x, y);
+        }
+        self.cells[index] = new;
         self.wake_around(x, y);
+    }
+
+    /// Counts a change of solid ground in the chunk holding (x, y).
+    fn solid_changed(&mut self, x: i32, y: i32) {
+        let size = CHUNK_SIZE as usize;
+        let chunk = (y as usize / size) * self.chunks_x + x as usize / size;
+        self.solid_versions[chunk] += 1;
+    }
+
+    /// The whole cell at (x, y), or `None` outside the world.
+    pub fn cell(&self, x: i32, y: i32) -> Option<Cell> {
+        if self.in_bounds(x, y) {
+            Some(self.cells[self.index(x, y)])
+        } else {
+            None
+        }
+    }
+
+    /// Puts a whole cell (for example one of a loose object) at (x, y).
+    pub fn put_cell(&mut self, x: i32, y: i32, cell: Cell) {
+        if self.in_bounds(x, y) {
+            self.write(x, y, cell);
+        }
+    }
+
+    /// Takes the cell out of (x, y), leaving empty space, and returns it.
+    pub fn take_cell(&mut self, x: i32, y: i32) -> Cell {
+        let cell = self.cells[self.index(x, y)];
+        self.write(x, y, Cell::EMPTY);
+        cell
+    }
+
+    /// See `solid_versions`.
+    pub fn solid_version(&self, chunk_x: usize, chunk_y: usize) -> u32 {
+        self.solid_versions[chunk_y * self.chunks_x + chunk_x]
+    }
+
+    /// How many chunks the world has across and down.
+    pub fn chunk_count(&self) -> (usize, usize) {
+        (self.chunks_x, self.chunks.len() / self.chunks_x)
     }
 
     /// Turns the cell at (x, y) into a fresh cell of `material`, during a
     /// step (for example wood catching fire). It counts as already moved, so
     /// it isn't updated a second time in the same step.
     fn transform(&mut self, x: i32, y: i32, material: Material) {
-        let index = self.index(x, y);
-        self.cells[index] = Cell {
+        let old = self.cells[self.index(x, y)];
+        // Wood of a loose object that catches fire stays part of it.
+        let body = if old.material.is_structure() && material.is_structure() {
+            old.body
+        } else {
+            0
+        };
+        let new = Cell {
             last_moved: self.step,
+            body,
             ..Cell::new(material)
         };
-        self.wake_around(x, y);
+        self.replace(x, y, new);
     }
 
     /// Puts a fresh cell of `material` at (x, y), but only into empty space
@@ -197,6 +302,11 @@ impl World {
 
     pub fn clear(&mut self) {
         self.cells.fill(Cell::EMPTY);
+        self.removed_structure.clear();
+        self.body_hits.clear();
+        for version in &mut self.solid_versions {
+            *version += 1;
+        }
         for chunk in &mut self.chunks {
             chunk.next = None;
             chunk.needs_redraw = true;
@@ -367,6 +477,10 @@ impl World {
     fn swap_cells(&mut self, (ax, ay): (i32, i32), (bx, by): (i32, i32)) {
         let a = self.index(ax, ay);
         let b = self.index(bx, by);
+        if self.cells[a].is_static_solid() != self.cells[b].is_static_solid() {
+            self.solid_changed(ax, ay);
+            self.solid_changed(bx, by);
+        }
         self.cells.swap(a, b);
         self.cells[a].last_moved = self.step;
         self.cells[b].last_moved = self.step;

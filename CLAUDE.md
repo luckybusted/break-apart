@@ -49,10 +49,18 @@ sandbox mode where you paint materials and destroy things.
    **Particles** (`src/particles.rs`) fly freely (bullets, flames, drops, chips,
    sparks) and only change the grid when they hit something. Bullets break cells
    and lose power by material hardness (sand 1, wood 3, stone 6).
-5. **Later:** heat/temperature,
-   rigid bodies made of pixels (outline via marching squares → physics
-   shape, break apart by flood fill), a player character that collides with the grid,
-   and shooting/explosions.
+5. **Loose objects** (`src/bodies.rs`, rapier2d): structure (stone, wood, ember)
+   stays put while connected to a world edge (floor, sides, top). When structure
+   cells are destroyed, the world records them; a flood fill around each cut
+   finds the pieces. Unconnected pieces become rigid bodies; if no piece is
+   connected, the biggest stays. A body keeps its cells on its own little grid;
+   each step its cells are lifted out of the grid, rapier moves it, and they are
+   written back rotated (cells carry a `body` id). Lost cells → the body is
+   rebuilt and splits into connected pieces. Physics shapes are greedy
+   rectangles (per material, for weight); the static ground is rebuilt per
+   chunk near bodies when its solid version changes. Buoyancy per row in liquid.
+   No stress yet (only cut-off pieces fall); bodies don't push the player.
+6. **Later:** heat/temperature, explosions.
 
 ## Roadmap
 - [x] **Step 1:** window + pixel grid, material picker (sand, water, stone, eraser),
@@ -60,8 +68,14 @@ sandbox mode where you paint materials and destroy things.
 - [x] Step 2: chunks/dirty rects for a bigger world.
 - [x] Step 3: fire, smoke/gas, material reactions.
 - [x] Step 4: player + camera, shooting that destroys pixels.
-- [ ] Step 5: rigid bodies made of pixels that break apart (rapier2d).
+- [x] Step 5: rigid bodies made of pixels that break apart (rapier2d).
 - [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load).
+
+## To do
+- [ ] Look at the physics of wood falling into oil: the wood swirls around
+      instead of settling. (Noticed by the user after step 5.) Likely places:
+      buoyancy and liquid drag in `src/bodies.rs` (oil weighs 0.8, wood 0.55),
+      and displaced oil being moved around the object.
 
 ## Reference
 Petri Purho's GDC 2019 talk "Exploring the Tech and Design of Noita" explains these

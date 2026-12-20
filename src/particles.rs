@@ -10,11 +10,14 @@ use macroquad::rand::gen_range;
 
 use crate::camera::Camera;
 use crate::material::Material;
-use crate::world::World;
+use crate::world::{BodyHit, World};
 
 /// A bullet's starting power. Each cell it breaks costs that material's
 /// hardness, so it digs deep into sand but only chips stone.
 pub const BULLET_POWER: f32 = 12.0;
+
+/// How hard a bullet pushes a loose object it hits.
+const BULLET_PUSH: f32 = 400.0;
 
 /// Power a bullet loses per cell of liquid it passes through.
 const BULLET_LIQUID_DRAG: f32 = 0.3;
@@ -236,6 +239,16 @@ fn hit_by_bullet(
     let power = if material.is_liquid() {
         power - BULLET_LIQUID_DRAG
     } else if material.is_solid() {
+        // A loose object gets pushed.
+        if let Some(cell) = world.cell(x, y)
+            && cell.body != 0
+        {
+            world.body_hits.push(BodyHit {
+                body: cell.body,
+                point: vec2(x as f32 + 0.5, y as f32 + 0.5),
+                impulse: p.vel.normalize_or_zero() * BULLET_PUSH,
+            });
+        }
         // The cell it hits always breaks; the 4 around it may.
         break_cell(p, world, x, y, spawned);
         for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {

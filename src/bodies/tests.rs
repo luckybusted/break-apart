@@ -1,0 +1,214 @@
+use super::*;
+
+const WIDTH: usize = 120;
+const HEIGHT: usize = 80;
+
+fn setup() -> (World, Bodies, Particles) {
+    let world = World::new(WIDTH, HEIGHT);
+    let bodies = Bodies::new(&world);
+    (world, bodies, Particles::new())
+}
+
+/// Fills the rectangle from (x0, y0) to (x1, y1), both included.
+fn fill(world: &mut World, (x0, y0): (i32, i32), (x1, y1): (i32, i32), material: Material) {
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            world.set(x, y, material);
+        }
+    }
+}
+
+fn run(world: &mut World, bodies: &mut Bodies, particles: &mut Particles, steps: usize) {
+    for _ in 0..steps {
+        particles.update(world);
+        world.update();
+        bodies.update(world, particles);
+    }
+}
+
+fn count(world: &World, material: Material) -> usize {
+    let mut n = 0;
+    for y in 0..world.height as i32 {
+        for x in 0..world.width as i32 {
+            if world.get(x, y) == Some(material) {
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+/// True if (x, y) is stone that is part of the static world.
+fn static_stone(world: &World, x: i32, y: i32) -> bool {
+    world
+        .cell(x, y)
+        .is_some_and(|c| c.material == Material::Stone && c.body == 0)
+}
+
+/// Turns a filled rectangle into a loose object right away.
+fn make_object(
+    world: &mut World,
+    bodies: &mut Bodies,
+    particles: &mut Particles,
+    (x0, y0): (i32, i32),
+    (x1, y1): (i32, i32),
+    material: Material,
+) {
+    fill(world, (x0, y0), (x1, y1), material);
+    let mut cells = Vec::new();
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            cells.push((x, y, world.take_cell(x, y)));
+        }
+    }
+    bodies.spawn_piece(cells, Pose::IDENTITY, Motion::STILL, particles);
+}
+
+#[test]
+fn a_floating_block_stays_when_chipped() {
+    let (mut world, mut bodies, mut particles) = setup();
+    fill(&mut world, (40, 20), (60, 30), Material::Stone);
+    world.set(40, 20, Material::Empty); // knock off a corner
+    run(&mut world, &mut bodies, &mut particles, 60);
+    assert_eq!(bodies.len(), 0);
+    assert!(static_stone(&world, 50, 25));
+    assert_eq!(count(&world, Material::Stone), 21 * 11 - 1);
+}
+
+#[test]
+fn a_piece_cut_off_a_wall_falls_and_the_rest_stays() {
+    let (mut world, mut bodies, mut particles) = setup();
+    // A beam sticking out of the left edge of the world.
+    fill(&mut world, (0, 20), (40, 24), Material::Stone);
+    fill(&mut world, (30, 20), (30, 24), Material::Empty); // cut through it
+    run(&mut world, &mut bodies, &mut particles, 1);
+    assert_eq!(bodies.len(), 1);
+    run(&mut world, &mut bodies, &mut particles, 150);
+
+    assert!(static_stone(&world, 10, 22), "the part at the wall stays");
+    assert_ne!(
+        world.get(35, 22),
+        Some(Material::Stone),
+        "the cut-off part fell"
+    );
+    // The cut-off part (10 x 5 cells) landed on the floor, in one piece.
+    let mut landed = 0;
+    for y in 70..HEIGHT as i32 {
+        for x in 0..WIDTH as i32 {
+            if world.get(x, y) == Some(Material::Stone) {
+                landed += 1;
+            }
+        }
+    }
+    assert!(landed >= 45, "only {landed} cells landed");
+    assert_eq!(count(&world, Material::Stone), 30 * 5 + 10 * 5);
+}
+
+#[test]
+fn a_floating_structure_keeps_its_biggest_piece() {
+    let (mut world, mut bodies, mut particles) = setup();
+    fill(&mut world, (40, 20), (80, 24), Material::Stone);
+    fill(&mut world, (50, 20), (50, 24), Material::Empty); // cut near the left end
+    run(&mut world, &mut bodies, &mut particles, 150);
+    assert!(static_stone(&world, 60, 22), "the big part stays");
+    assert_ne!(
+        world.get(45, 22),
+        Some(Material::Stone),
+        "the small part fell"
+    );
+}
+
+#[test]
+fn a_tower_comes_loose_when_its_base_is_shot() {
+    let (mut world, mut bodies, mut particles) = setup();
+    // A tower standing on the floor (the bottom edge holds it).
+    fill(&mut world, (50, 40), (55, 79), Material::Stone);
+    fill(&mut world, (50, 70), (55, 70), Material::Empty);
+    run(&mut world, &mut bodies, &mut particles, 1);
+    assert_eq!(bodies.len(), 1);
+    assert!(
+        world.cell(52, 50).is_some_and(|c| c.body != 0),
+        "the top is loose"
+    );
+    assert!(static_stone(&world, 52, 75), "the base stays");
+}
+
+#[test]
+fn tiny_pieces_fly_off_as_chips() {
+    let (mut world, mut bodies, mut particles) = setup();
+    fill(&mut world, (0, 20), (40, 24), Material::Stone);
+    world.set(60, 22, Material::Stone);
+    world.set(61, 22, Material::Stone);
+    // Hang the 2 cells on the beam with one cell, then remove that cell.
+    fill(&mut world, (41, 22), (59, 22), Material::Stone);
+    fill(&mut world, (41, 22), (59, 22), Material::Empty);
+    run(&mut world, &mut bodies, &mut particles, 1);
+    assert_eq!(bodies.len(), 0);
+    assert!(particles.len() >= 2);
+}
+
+#[test]
+fn a_loose_object_breaks_in_two_when_cut() {
+    let (mut world, mut bodies, mut particles) = setup();
+    make_object(
+        &mut world,
+        &mut bodies,
+        &mut particles,
+        (20, 70),
+        (60, 73),
+        Material::Stone,
+    );
+    run(&mut world, &mut bodies, &mut particles, 120); // let it land
+    assert_eq!(bodies.len(), 1);
+    // Erase a column through its middle.
+    for y in 0..HEIGHT as i32 {
+        if world.cell(40, y).is_some_and(|c| c.body != 0) {
+            world.set(40, y, Material::Empty);
+        }
+    }
+    run(&mut world, &mut bodies, &mut particles, 1);
+    assert_eq!(bodies.len(), 2);
+}
+
+#[test]
+fn wood_floats_and_stone_sinks() {
+    let (mut world, mut bodies, mut particles) = setup();
+    fill(&mut world, (0, 40), (119, 79), Material::Water);
+    let water = count(&world, Material::Water);
+    make_object(
+        &mut world,
+        &mut bodies,
+        &mut particles,
+        (20, 10),
+        (35, 17),
+        Material::Wood,
+    );
+    make_object(
+        &mut world,
+        &mut bodies,
+        &mut particles,
+        (80, 10),
+        (91, 17),
+        Material::Stone,
+    );
+    run(&mut world, &mut bodies, &mut particles, 600);
+
+    let height_of = |material: Material| {
+        let body = bodies
+            .list
+            .iter()
+            .find(|b| b.cells.iter().any(|c| c.material == material))
+            .unwrap();
+        bodies.physics.bodies[body.handle].translation().y
+    };
+    // The water surface is at about y = 38 now (the objects raised it).
+    let wood = height_of(Material::Wood);
+    let stone = height_of(Material::Stone);
+    assert!((32.0..44.0).contains(&wood), "wood is at y = {wood}");
+    assert!(stone > 70.0, "stone is at y = {stone}");
+    let water_left = count(&world, Material::Water);
+    assert!(
+        water_left * 100 >= water * 97,
+        "water went from {water} to {water_left}"
+    );
+}
