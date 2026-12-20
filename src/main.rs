@@ -1,16 +1,20 @@
 // `mod` tells Rust that these files are part of the program:
 // `mod world;` means "compile src/world.rs as the module `world`".
+mod camera;
+mod chunk;
 mod material;
 mod world;
 
 use macroquad::prelude::*;
 
+use camera::Camera;
+use chunk::CHUNK_SIZE;
 use material::Material;
 use world::World;
 
-/// World size in cells. Each cell is drawn as a square of several screen pixels.
-const WORLD_WIDTH: usize = 320;
-const WORLD_HEIGHT: usize = 180;
+/// World size in cells: 16 x 9 chunks of 64 x 64.
+const WORLD_WIDTH: usize = 1024;
+const WORLD_HEIGHT: usize = 576;
 
 /// Brush radius, in cells.
 const BRUSH_RADIUS: i32 = 4;
@@ -37,35 +41,6 @@ fn window_conf() -> Conf {
     }
 }
 
-/// Where and how big the world is drawn on screen this frame.
-/// Recomputed every frame, so resizing the window just works.
-struct View {
-    x: f32,
-    y: f32,
-    scale: f32, // screen pixels per cell
-}
-
-impl View {
-    /// Fits the world into the window as large as possible, centered.
-    fn fit_to_screen() -> View {
-        let scale =
-            (screen_width() / WORLD_WIDTH as f32).min(screen_height() / WORLD_HEIGHT as f32);
-        View {
-            x: (screen_width() - WORLD_WIDTH as f32 * scale) / 2.0,
-            y: (screen_height() - WORLD_HEIGHT as f32 * scale) / 2.0,
-            scale,
-        }
-    }
-
-    /// Which cell is under this screen position (may be outside the world).
-    fn screen_to_cell(&self, (screen_x, screen_y): (f32, f32)) -> (i32, i32) {
-        (
-            ((screen_x - self.x) / self.scale).floor() as i32,
-            ((screen_y - self.y) / self.scale).floor() as i32,
-        )
-    }
-}
-
 fn button_rect(index: usize) -> Rect {
     Rect::new(
         TOOLBAR_MARGIN + index as f32 * (BUTTON_WIDTH + BUTTON_GAP),
@@ -76,9 +51,8 @@ fn button_rect(index: usize) -> Rect {
 }
 
 /// The index of the picker button under the mouse, if any.
-fn button_under(mouse: (f32, f32)) -> Option<usize> {
-    let point = vec2(mouse.0, mouse.1);
-    (0..Material::PICKER.len()).find(|&i| button_rect(i).contains(point))
+fn button_under(mouse: Vec2) -> Option<usize> {
+    (0..Material::PICKER.len()).find(|&i| button_rect(i).contains(mouse))
 }
 
 /// Fills a circle of cells with `material`. Materials only fill empty cells
@@ -113,16 +87,42 @@ fn paint_line(world: &mut World, from: (i32, i32), to: (i32, i32), material: Mat
 fn draw_toolbar(selected: Material) {
     for (i, &material) in Material::PICKER.iter().enumerate() {
         let rect = button_rect(i);
-        draw_rectangle(rect.x, rect.y, rect.w, rect.h, Color::from_rgba(0, 0, 0, 170));
+        draw_rectangle(
+            rect.x,
+            rect.y,
+            rect.w,
+            rect.h,
+            Color::from_rgba(0, 0, 0, 170),
+        );
 
         // Color swatch
         let [r, g, b] = material.color();
         let swatch = Rect::new(rect.x + 7.0, rect.y + 7.0, 16.0, 16.0);
-        draw_rectangle(swatch.x, swatch.y, swatch.w, swatch.h, Color::from_rgba(r, g, b, 255));
+        draw_rectangle(
+            swatch.x,
+            swatch.y,
+            swatch.w,
+            swatch.h,
+            Color::from_rgba(r, g, b, 255),
+        );
         if material == Material::Empty {
             // The eraser's swatch would be invisible, so draw an X instead.
-            draw_line(swatch.x, swatch.y, swatch.right(), swatch.bottom(), 2.0, LIGHTGRAY);
-            draw_line(swatch.right(), swatch.y, swatch.x, swatch.bottom(), 2.0, LIGHTGRAY);
+            draw_line(
+                swatch.x,
+                swatch.y,
+                swatch.right(),
+                swatch.bottom(),
+                2.0,
+                LIGHTGRAY,
+            );
+            draw_line(
+                swatch.right(),
+                swatch.y,
+                swatch.x,
+                swatch.bottom(),
+                2.0,
+                LIGHTGRAY,
+            );
         }
 
         let label = format!("{} {}", i + 1, material.name());
@@ -132,6 +132,55 @@ fn draw_toolbar(selected: Material) {
             draw_rectangle_lines(rect.x, rect.y, rect.w, rect.h, 2.0, WHITE);
         }
     }
+}
+
+/// Debug view: the chunk grid, plus the rectangles simulated in the last
+/// step. Returns a line of statistics to show on screen.
+fn draw_chunk_debug(world: &World, camera: &Camera) -> String {
+    let grid_color = Color::from_rgba(255, 255, 255, 40);
+    let top_left = camera.world_to_screen(vec2(0.0, 0.0));
+    let bottom_right = camera.world_to_screen(vec2(WORLD_WIDTH as f32, WORLD_HEIGHT as f32));
+    for x in (0..=WORLD_WIDTH).step_by(CHUNK_SIZE as usize) {
+        let screen_x = camera.world_to_screen(vec2(x as f32, 0.0)).x;
+        draw_line(
+            screen_x,
+            top_left.y,
+            screen_x,
+            bottom_right.y,
+            1.0,
+            grid_color,
+        );
+    }
+    for y in (0..=WORLD_HEIGHT).step_by(CHUNK_SIZE as usize) {
+        let screen_y = camera.world_to_screen(vec2(0.0, y as f32)).y;
+        draw_line(
+            top_left.x,
+            screen_y,
+            bottom_right.x,
+            screen_y,
+            1.0,
+            grid_color,
+        );
+    }
+
+    let rects = world.active_rects();
+    let mut active_cells = 0;
+    for rect in &rects {
+        let corner = camera.world_to_screen(vec2(rect.min_x as f32, rect.min_y as f32));
+        let size = vec2(rect.width() as f32, rect.height() as f32) * camera.scale();
+        draw_rectangle_lines(corner.x, corner.y, size.x, size.y, 2.0, RED);
+        active_cells += rect.width() * rect.height();
+    }
+
+    let total_chunks =
+        WORLD_WIDTH.div_ceil(CHUNK_SIZE as usize) * WORLD_HEIGHT.div_ceil(CHUNK_SIZE as usize);
+    format!(
+        "Simulating {} of {} cells in {} of {} chunks",
+        active_cells,
+        WORLD_WIDTH * WORLD_HEIGHT,
+        rects.len(),
+        total_chunks
+    )
 }
 
 // `#[macroquad::main(...)]` sets up the window and runs our `main` inside it.
@@ -144,9 +193,10 @@ async fn main() {
 
     // `let mut` = a variable we're allowed to change. Plain `let` is like `const`.
     let mut world = World::new(WORLD_WIDTH, WORLD_HEIGHT);
+    let mut camera = Camera::new(WORLD_WIDTH, WORLD_HEIGHT);
 
-    // Each frame we write the cells into `image` (in normal memory) and then
-    // upload it to `texture` (on the GPU), which we draw scaled up.
+    // Each frame we write the changed cells into `image` (in normal memory)
+    // and then upload it to `texture` (on the GPU), which we draw scaled up.
     let mut image = Image::gen_image_color(WORLD_WIDTH as u16, WORLD_HEIGHT as u16, BLACK);
     let texture = Texture2D::from_image(&image);
     texture.set_filter(FilterMode::Nearest); // sharp pixels instead of blurry scaling
@@ -154,6 +204,7 @@ async fn main() {
     let mut selected = Material::Sand;
     let mut last_brush_cell: Option<(i32, i32)> = None;
     let mut unsimulated_time = 0.0;
+    let mut show_chunks = false;
 
     loop {
         // ---------- Input ----------
@@ -166,11 +217,14 @@ async fn main() {
         if is_key_pressed(KeyCode::C) {
             world.clear();
         }
+        if is_key_pressed(KeyCode::G) {
+            show_chunks = !show_chunks;
+        }
 
-        let view = View::fit_to_screen();
-        let mouse = mouse_position();
+        let mouse = Vec2::from(mouse_position());
+        camera.handle_input(mouse, get_frame_time());
+
         let hovered_button = button_under(mouse);
-
         if is_mouse_button_pressed(MouseButton::Left) {
             // `if let Some(i) = x` runs the block only when x holds a value.
             if let Some(i) = hovered_button {
@@ -192,7 +246,8 @@ async fn main() {
         // `match` is like a `switch` that must cover every case.
         match brush {
             Some(material) => {
-                let cell = view.screen_to_cell(mouse);
+                let world_pos = camera.screen_to_world(mouse).floor();
+                let cell = (world_pos.x as i32, world_pos.y as i32);
                 let from = last_brush_cell.unwrap_or(cell);
                 paint_line(&mut world, from, cell, material);
                 last_brush_cell = Some(cell);
@@ -216,31 +271,70 @@ async fn main() {
 
         world.draw_to_image(&mut image);
         texture.update(&image);
+        let world_corner = camera.world_to_screen(vec2(0.0, 0.0));
+        let world_size = vec2(WORLD_WIDTH as f32, WORLD_HEIGHT as f32) * camera.scale();
         draw_texture_ex(
             &texture,
-            view.x,
-            view.y,
+            world_corner.x,
+            world_corner.y,
             WHITE,
             DrawTextureParams {
-                dest_size: Some(vec2(
-                    WORLD_WIDTH as f32 * view.scale,
-                    WORLD_HEIGHT as f32 * view.scale,
-                )),
+                dest_size: Some(world_size),
                 ..Default::default()
             },
         );
+        // Outline the world, so you can see its edges when zoomed out.
+        let edge_color = Color::from_rgba(255, 255, 255, 60);
+        draw_rectangle_lines(
+            world_corner.x,
+            world_corner.y,
+            world_size.x,
+            world_size.y,
+            2.0,
+            edge_color,
+        );
+
+        let stats = if show_chunks {
+            draw_chunk_debug(&world, &camera)
+        } else {
+            String::new()
+        };
 
         if hovered_button.is_none() {
-            let radius = (BRUSH_RADIUS as f32 + 0.5) * view.scale;
-            draw_circle_lines(mouse.0, mouse.1, radius, 1.0, Color::from_rgba(255, 255, 255, 120));
+            let radius = (BRUSH_RADIUS as f32 + 0.5) * camera.scale();
+            draw_circle_lines(
+                mouse.x,
+                mouse.y,
+                radius,
+                1.0,
+                Color::from_rgba(255, 255, 255, 120),
+            );
         }
 
         draw_toolbar(selected);
+
+        // Text at the bottom, on a see-through dark bar so it stays readable
+        // over sand and water. The bar is taller when the stats line is shown.
+        let bar_height = if stats.is_empty() { 32.0 } else { 56.0 };
+        draw_rectangle(
+            0.0,
+            screen_height() - bar_height,
+            screen_width(),
+            bar_height,
+            Color::from_rgba(0, 0, 0, 150),
+        );
+        draw_text(&stats, TOOLBAR_MARGIN, screen_height() - 36.0, 20.0, WHITE);
         let help = format!(
-            "Left: paint   Right: erase   1-4: material   C: clear   {} FPS",
+            "Left: paint  Right: erase  1-4: material  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  {} FPS",
             get_fps()
         );
-        draw_text(&help, TOOLBAR_MARGIN, screen_height() - 12.0, 20.0, LIGHTGRAY);
+        draw_text(
+            &help,
+            TOOLBAR_MARGIN,
+            screen_height() - 12.0,
+            20.0,
+            LIGHTGRAY,
+        );
 
         next_frame().await;
     }

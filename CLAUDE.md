@@ -15,16 +15,24 @@ sandbox mode where you paint materials and destroy things.
   Explain Rust concepts briefly when they come up, and keep the code simple and readable.
 - **Target:** macOS (Apple Silicon).
 
-## Architecture (planned)
+## Architecture
 1. **Cell grid:** one flat array; each cell holds a material ID plus a little state
    (color variation, later temperature/lifetime). Update from the bottom row up and
    alternate left/right scan direction each frame, so nothing drifts to one side.
-   - Sand: down, then diagonal down.
-   - Water: down, diagonal, then sideways.
+   - Falling cells have a velocity (gravity, random rounding, slight air drift), so
+     clumps loosen into single grains instead of falling as blocks.
+   - Sand: falls, then diagonal down; sinks through water with a per-step chance.
+   - Water: falls; on hard landings splashes up or gets sideways momentum (waves);
+     flows toward the nearest lower spot along the surface; simplified pressure
+     (`level_out`) moves water from the top of a body to its edge. Tuning constants
+     are at the top of `src/world.rs`.
    - Stone: static.
 2. **Rendering:** write the grid into one image/texture each frame and draw it scaled
    up with nearest-neighbor filtering for the pixel look.
-3. **Later:** chunks with dirty rectangles (only update active areas), fire/heat/gas
+3. **Chunks** (64×64) with dirty rectangles: only cells near recent changes are
+   simulated; when water moves, its whole row and the row above are woken, because
+   water reacts to changes far along the surface. Camera with pan/zoom.
+4. **Later:** fire/heat/gas
    and reactions, rigid bodies made of pixels (outline via marching squares → physics
    shape, break apart by flood fill), a player character that collides with the grid,
    and shooting/explosions.
@@ -32,7 +40,7 @@ sandbox mode where you paint materials and destroy things.
 ## Roadmap
 - [x] **Step 1:** window + pixel grid, material picker (sand, water, stone, eraser),
       paint with the mouse, sand falls and water flows correctly.
-- [ ] Step 2: chunks/dirty rects for a bigger world.
+- [x] Step 2: chunks/dirty rects for a bigger world.
 - [ ] Step 3: fire, smoke/gas, material reactions.
 - [ ] Step 4: player + camera, shooting that destroys pixels.
 - [ ] Step 5: rigid bodies made of pixels that break apart (rapier2d).
