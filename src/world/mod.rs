@@ -80,7 +80,9 @@ impl Cell {
         self.material.is_structure() && self.body == 0
     }
 
-    /// The cell's on-screen color as [red, green, blue, alpha].
+    /// The cell's on-screen color as [red, green, blue, alpha]. Empty space
+    /// is fully see-through (alpha 0), so the background drawn behind the
+    /// world shows there.
     fn color(self) -> [u8; 4] {
         // `saturating_sub` stops at 0 instead of wrapping around.
         let darken = |[r, g, b]: [u8; 3], amount: u8| {
@@ -94,6 +96,7 @@ impl Cell {
         // Changes every step as `life` counts down: makes fire flicker.
         let flicker = ((self.life as u32 * 37 + self.shade as u32) % 60) as u8;
         match self.material {
+            Material::Empty => [0, 0, 0, 0],
             // Young flames are bright yellow, dying ones dark red.
             Material::Fire => {
                 let heat = (self.life as f32 / 40.0).min(1.0);
@@ -101,15 +104,12 @@ impl Cell {
                 darken(red_to_yellow, flicker)
             }
             Material::Ember => darken(self.material.color(), flicker),
-            // Smoke and steam fade into the background as they run out.
+            // Smoke and steam fade into the background as they run out:
+            // they get more see-through.
             Material::Smoke | Material::Steam => {
                 let strength = (self.life as f32 / 100.0).min(1.0);
-                let [er, eg, eb] = Material::Empty.color();
-                let [r, g, b] = self.material.color();
-                let mix = |empty: u8, full: u8| {
-                    (empty as f32 + (full as f32 - empty as f32) * strength) as u8
-                };
-                darken([mix(er, r), mix(eg, g), mix(eb, b)], self.shade)
+                let [r, g, b, _] = darken(self.material.color(), self.shade);
+                [r, g, b, (strength * 255.0) as u8]
             }
             _ => darken(self.material.color(), self.shade),
         }
@@ -280,6 +280,18 @@ impl World {
             ..Cell::new(material)
         };
         self.replace(x, y, new);
+    }
+
+    /// Like `set`, but with a chosen shade (darkening) instead of a random
+    /// one. The maps use it to give rock a texture.
+    pub fn set_shaded(&mut self, x: i32, y: i32, material: Material, shade: u8) {
+        if self.in_bounds(x, y) {
+            let new = Cell {
+                shade,
+                ..Cell::new(material)
+            };
+            self.replace(x, y, new);
+        }
     }
 
     /// Puts a fresh cell of `material` at (x, y), but only into empty space

@@ -65,7 +65,21 @@ sandbox mode where you paint materials and destroy things.
    top of the liquid beside it. rapier keeps forces *and* torques until
    cleared: reset both every step. No stress yet (only cut-off pieces
    fall); bodies don't push the player.
-6. **Later:** heat/temperature, explosions.
+6. **Menus and maps:** `src/menu.rs` has three screens (main menu: Game /
+   Sandbox; map picker; pause menu on Esc: Resume / Restart / Main menu).
+   `Mode` is `Sandbox` or `Game(Map)`. Sandbox starts with an empty world.
+   Maps (`src/maps/`, one file each: `cave.rs`, `fortress.rs`) are built in
+   code and fixed: the only "randomness" is `noise`, which is the same for
+   the same position. `Map::build` returns the spawn point and clears
+   `removed_structure`, so building isn't treated as cuts. Pools are filled
+   with `fill_pool` (all connected empty space below a level), so they're at
+   rest. Every wood structure must touch stone that reaches a world edge,
+   or it isn't held. `cargo test save_map_pictures -- --ignored` writes
+   PNGs of the maps into `target/`.
+7. **Backgrounds** (`src/background.rs`): empty cells are drawn
+   transparent (smoke/steam fade by alpha); behind the world is a plain
+   color (sandbox, dark cave) or a sky gradient (fortress).
+8. **Later:** heat/temperature, explosions.
 
 ## Roadmap
 - [x] **Step 1:** window + pixel grid, material picker (sand, water, stone, eraser),
@@ -74,7 +88,8 @@ sandbox mode where you paint materials and destroy things.
 - [x] Step 3: fire, smoke/gas, material reactions.
 - [x] Step 4: player + camera, shooting that destroys pixels.
 - [x] Step 5: rigid bodies made of pixels that break apart (rapier2d).
-- [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load).
+- [x] Step 6: main menu, map picker and two maps.
+- [ ] Step 7: sandbox tools (brush size, spawn objects, pause/step, save/load).
 
 ## To do
 - [x] Wood falling into oil swirled instead of settling. Cause: buoyancy

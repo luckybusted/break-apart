@@ -84,6 +84,13 @@ impl Camera {
         self.keep_in_world();
     }
 
+    /// Jumps straight to `target` (a world position), without moving there
+    /// smoothly. Used when a map is loaded.
+    pub fn center_on(&mut self, target: Vec2) {
+        self.center = target;
+        self.keep_in_world();
+    }
+
     fn pan_with_keys(&mut self, frame_time: f32) {
         let mut direction = Vec2::ZERO;
         if is_key_down(KeyCode::A) || is_key_down(KeyCode::Left) {

@@ -1,9 +1,11 @@
 // `mod` tells Rust that these files are part of the program:
 // `mod camera;` means "compile src/camera.rs as the module `camera`"
 // (or src/world/mod.rs for a module that is a folder, like `world`).
+mod background;
 mod bodies;
 mod camera;
 mod chunk;
+mod maps;
 mod material;
 mod menu;
 mod particles;
@@ -14,10 +16,12 @@ mod world;
 
 use macroquad::prelude::*;
 
+use background::{Background, Backgrounds};
 use bodies::Bodies;
 use camera::Camera;
 use chunk::CHUNK_SIZE;
-use menu::Mode;
+use material::Material;
+use menu::{Action, Mode, Screen};
 use particles::Particles;
 use player::{Player, PlayerInput};
 use sandbox::{Sandbox, TOOLBAR_MARGIN, draw_button};
@@ -31,10 +35,6 @@ const WORLD_HEIGHT: usize = 576;
 /// The simulation runs at this fixed rate, whatever the screen's refresh rate
 /// (MacBook screens can run at 120 Hz, which would make sand fall twice as fast).
 const STEPS_PER_SECOND: f32 = 60.0;
-
-/// Where a new player appears: this many cells below the top of the view,
-/// so they drop in.
-const SPAWN_BELOW_VIEW_TOP: f32 = 30.0;
 
 fn window_conf() -> Conf {
     Conf {
@@ -131,6 +131,29 @@ fn draw_crosshair(mouse: Vec2) {
     draw_circle(mouse.x, mouse.y, 1.5, color);
 }
 
+/// Empties the world: all cells, loose objects, flying particles, and the
+/// player.
+fn clear_all(
+    world: &mut World,
+    bodies: &mut Bodies,
+    particles: &mut Particles,
+    player: &mut Option<Player>,
+) {
+    world.clear();
+    bodies.clear();
+    particles.clear();
+    *player = None;
+}
+
+/// What's drawn behind the world in `mode`.
+fn background_of(mode: Option<Mode>) -> Background {
+    match mode {
+        Some(Mode::Game(map)) => map.background(),
+        // The sandbox (and the start, before anything is chosen).
+        _ => Background::Plain(Material::Empty.color()),
+    }
+}
+
 /// Reads the keyboard and mouse into what the player wants to do.
 fn read_player_input(aim: Vec2) -> PlayerInput {
     PlayerInput {
@@ -157,7 +180,8 @@ async fn main() {
     let mut bodies = Bodies::new(&world);
     let mut sandbox = Sandbox::new();
     let mut arsenal = Arsenal::new();
-    // `Option<Player>`: there's no player until game mode is first chosen.
+    let backgrounds = Backgrounds::new();
+    // `Option<Player>`: there's only a player in game mode.
     let mut player: Option<Player> = None;
 
     // Each frame we write the changed cells into `image` (in normal memory)
@@ -166,8 +190,10 @@ async fn main() {
     let texture = Texture2D::from_image(&image);
     texture.set_filter(FilterMode::Nearest); // sharp pixels instead of blurry scaling
 
-    let mut mode = Mode::Sandbox;
-    let mut menu_open = true; // start with the menu, to pick a mode
+    // What's being played: nothing (`None`) until it's chosen in the menu.
+    let mut mode: Option<Mode> = None;
+    // Which menu is open, if any. It starts with the main menu.
+    let mut menu: Option<Screen> = Some(Screen::Main);
     let mut unsimulated_time = 0.0;
     let mut show_chunks = false;
     // After a click in the menu, the button is still held down for a moment.
@@ -180,7 +206,16 @@ async fn main() {
 
         // ---------- Input ----------
         if is_key_pressed(KeyCode::Escape) {
-            menu_open = !menu_open;
+            // Escape goes one step back: from playing to the pause menu
+            // and back, from the map picker to the main menu, and from the
+            // main menu to the pause menu (if something is being played).
+            menu = match menu {
+                None => Some(Screen::Pause),
+                Some(Screen::Pause) => None,
+                Some(Screen::Maps) => Some(Screen::Main),
+                Some(Screen::Main) if mode.is_some() => Some(Screen::Pause),
+                Some(Screen::Main) => Some(Screen::Main),
+            };
         }
         if is_key_pressed(KeyCode::G) {
             show_chunks = !show_chunks;
@@ -188,12 +223,14 @@ async fn main() {
         if !is_mouse_button_down(MouseButton::Left) {
             mouse_held_from_menu = false;
         }
-        let playing = mode == Mode::Game && !menu_open;
+        let menu_open = menu.is_some();
+        // `matches!` checks whether a value fits a pattern.
+        let playing = matches!(mode, Some(Mode::Game(_))) && !menu_open;
         show_mouse(!playing); // the crosshair replaces the pointer
 
         if !menu_open && !mouse_held_from_menu {
             match mode {
-                Mode::Sandbox => {
+                Some(Mode::Sandbox) => {
                     if is_key_pressed(KeyCode::C) {
                         world.clear();
                         bodies.clear();
@@ -201,7 +238,7 @@ async fn main() {
                     camera.handle_input(mouse, frame_time);
                     sandbox.handle_input(&mut world, &camera, mouse);
                 }
-                Mode::Game => {
+                Some(Mode::Game(_)) => {
                     let keys = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3];
                     for (key, weapon) in keys.into_iter().zip(Weapon::ALL) {
                         if is_key_pressed(key) {
@@ -210,6 +247,7 @@ async fn main() {
                     }
                     camera.zoom_with_wheel(mouse);
                 }
+                None => {}
             }
         }
 
@@ -248,6 +286,8 @@ async fn main() {
         texture.update(&image);
         let world_corner = camera.world_to_screen(vec2(0.0, 0.0));
         let world_size = vec2(WORLD_WIDTH as f32, WORLD_HEIGHT as f32) * camera.scale();
+        // The background first: it shows through the world's empty cells.
+        backgrounds.draw(background_of(mode), world_corner, world_size);
         draw_texture_ex(
             &texture,
             world_corner.x,
@@ -286,17 +326,18 @@ async fn main() {
         };
 
         let help = match mode {
-            Mode::Sandbox => {
+            Some(Mode::Sandbox) => {
                 sandbox.draw(&camera, mouse);
                 "Left: paint  Right: erase  1-9: material  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  Esc: menu"
             }
-            Mode::Game => {
+            Some(Mode::Game(_)) => {
                 draw_weapon_bar(arsenal.selected);
                 if playing {
                     draw_crosshair(mouse);
                 }
                 "A/D: run  W/Space: jump  Right mouse: fly  Left mouse: shoot  1-3: weapon  Scroll: zoom  Esc: menu"
             }
+            None => "",
         };
 
         // Text at the bottom, on a see-through dark bar so it stays readable
@@ -319,22 +360,47 @@ async fn main() {
             LIGHTGRAY,
         );
 
-        if menu_open && let Some(chosen) = menu::draw_menu(mode) {
-            if chosen == Mode::Game && player.is_none() {
-                // Drop the player in from the top of the view.
-                // (Kept inside the world, for when the view is bigger than it.)
-                let view_top = camera.screen_to_world(vec2(screen_width() / 2.0, 0.0));
-                let spawn = vec2(
-                    view_top
-                        .x
-                        .clamp(player::WIDTH, WORLD_WIDTH as f32 - player::WIDTH),
-                    (view_top.y + SPAWN_BELOW_VIEW_TOP).max(player::HEIGHT + 1.0),
-                );
-                player = Some(Player::new(spawn));
+        if let Some(screen) = menu
+            && let Some(action) = menu::draw_menu(screen, mode)
+        {
+            // A map to load, if the action asks for one (loaded below).
+            let mut map_to_load = None;
+            menu = match action {
+                Action::ChooseMap => Some(Screen::Maps),
+                Action::MainMenu => Some(Screen::Main),
+                Action::Play(map) => {
+                    map_to_load = Some(map);
+                    None
+                }
+                Action::Restart => {
+                    match mode {
+                        Some(Mode::Game(map)) => map_to_load = Some(map),
+                        _ => clear_all(&mut world, &mut bodies, &mut particles, &mut player),
+                    }
+                    None
+                }
+                Action::Sandbox => {
+                    // Coming back to the sandbox keeps what was built there.
+                    if mode != Some(Mode::Sandbox) {
+                        clear_all(&mut world, &mut bodies, &mut particles, &mut player);
+                        camera = Camera::new(WORLD_WIDTH, WORLD_HEIGHT);
+                        mode = Some(Mode::Sandbox);
+                    }
+                    None
+                }
+                Action::Resume => None,
+            };
+            // Loading a map: a fresh world with the player at its start,
+            // and the camera on them.
+            if let Some(map) = map_to_load {
+                clear_all(&mut world, &mut bodies, &mut particles, &mut player);
+                let new_player = Player::new(map.build(&mut world));
+                camera.center_on(new_player.center());
+                player = Some(new_player);
+                mode = Some(Mode::Game(map));
             }
-            mode = chosen;
+            // The click that chose this mustn't also paint or shoot.
             mouse_held_from_menu = true;
-            menu_open = false;
         }
 
         next_frame().await;

@@ -36,15 +36,27 @@ cargo run --release
 `cargo run` is already optimized enough to run smoothly. `--release` is only
 worth it for very busy scenes. The game has no command-line options.
 
-## Modes
+## Modes and menus
 
-The game starts with a menu. Press `Esc` at any time to open it again and
-switch between the two modes. Everything stands still while the menu is open.
+The game starts with the main menu. Choose a mode:
 
-- **Sandbox:** paint materials into the world with the mouse.
-- **Game:** play as a little figure that runs, flies and shoots. The world
-  you built in the sandbox stays, so you can build something and then
-  destroy it.
+- **Game:** pick a map, then play as a little figure that runs, flies and
+  shoots.
+- **Sandbox:** paint materials into an empty world with the mouse. Going
+  back to the sandbox later keeps what you built there.
+
+Press `Esc` while playing to pause. The pause menu can resume, restart the
+map (in the sandbox: clear the world), or go back to the main menu. `Esc`
+always goes one step back. Everything stands still while a menu is open.
+
+## Maps
+
+| Map             | What's there                                                    |
+| --------------- | --------------------------------------------------------------- |
+| Cave            | Dark rock with chambers and tunnels: a lake with a wooden walkway, a pool of water, a pool of oil, a sandy floor, old wooden supports, and sand hidden in the ceilings (shoot the rock below it). |
+| Wooden fortress | Two towers, a hall with oil barrels and a keep, standing on a stone foundation under a blue sky. A water moat with a drawbridge lies in front. Shoot it apart or burn it down. |
+
+The maps are built in code and are the same every time you load them.
 
 ## Game controls
 
@@ -128,14 +140,26 @@ cargo test
 ```
 
 The tests check the simulation rules: for example, that sand piles up correctly,
-water levels out, and settled areas go to sleep.
+water levels out, and settled areas go to sleep. They also check that the maps
+are at rest when loaded and that the player starts in free space.
+
+To look at the maps without starting the game, save them as pictures (they end
+up in the `target` folder):
+
+```sh
+cargo test save_map_pictures -- --ignored
+```
 
 ## Project structure
 
 | File              | Contents                                                     |
 | ----------------- | ------------------------------------------------------------ |
 | `src/main.rs`     | Window, main loop, switching modes, drawing                  |
-| `src/menu.rs`     | The Esc menu: choose sandbox or game mode                    |
+| `src/menu.rs`     | The menus: main menu, map picker, pause menu                 |
+| `src/maps/mod.rs` | The maps: list, loading, shared building helpers             |
+| `src/maps/cave.rs`, `src/maps/fortress.rs` | One map each                        |
+| `src/maps/tests.rs` | Tests for the maps                                         |
+| `src/background.rs` | What's drawn behind the world: plain color or sky        |
 | `src/sandbox.rs`  | Sandbox mode: material picker and painting                   |
 | `src/player.rs`   | The player: running, jumping, flying, collision with the world |
 | `src/weapons.rs`  | The three weapons                                            |
@@ -159,7 +183,8 @@ water levels out, and settled areas go to sleep.
 - [x] Step 3: fire, smoke/gas, material reactions
 - [x] Step 4: player and camera following, shooting that destroys pixels
 - [x] Step 5: rigid bodies made of pixels that break apart (rapier2d)
-- [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load)
+- [x] Step 6: main menu, map picker, and two maps (cave, wooden fortress)
+- [ ] Step 7: sandbox tools (brush size, spawn objects, pause/step, save/load)
 
 ## Credits
 

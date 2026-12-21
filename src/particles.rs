@@ -107,6 +107,11 @@ impl Particles {
         self.list.len()
     }
 
+    /// Removes all particles.
+    pub fn clear(&mut self) {
+        self.list.clear();
+    }
+
     /// Moves every particle one step and lets it act on the world.
     pub fn update(&mut self, world: &mut World) {
         // Particles can create new particles (a bullet knocks off chips),
