@@ -66,6 +66,13 @@ const GROUND_MARGIN: f32 = 12.0;
 /// the spot it was pushed out of.
 const DISPLACE_RADIUS: i32 = 2;
 
+/// How many columns on each side of an object are checked to find the
+/// level of the liquid it's in.
+const LIQUID_SIDE_COLUMNS: i32 = 3;
+
+/// Liquid that an object pushes aside rises this far (in columns) beside it.
+const POUR_REACH: i32 = 8;
+
 /// The 8 neighbors of a cell. "Up" comes first, so a search that takes the
 /// last one added goes down first (toward the floor, which holds things).
 const NEIGHBORS: [(i32, i32); 8] = [
@@ -101,6 +108,9 @@ struct Body {
     /// Where its cells were before they were lifted: free space that
     /// water it pushes aside can flow into.
     vacated: Vec<(i32, i32)>,
+    /// The y of the surface of the liquid it was in before the last step
+    /// (see `liquid_around`), or `None` if it wasn't in liquid.
+    surface: Option<f32>,
 }
 
 /// The rapier rectangles of the static ground in one chunk.
@@ -387,6 +397,7 @@ impl Bodies {
             stamped: Vec::new(),
             lifted: true, // its cells are out of the world: write them in after the step
             vacated: Vec::new(),
+            surface: None,
         });
     }
 
@@ -529,14 +540,20 @@ impl Bodies {
     fn lift(&mut self, world: &mut World) {
         for body in &mut self.list {
             let rigid_body = &mut self.physics.bodies[body.handle];
+            // Forces and torques (turning forces) stay until they're
+            // cleared, so clear both: buoyancy is worked out anew each step.
             rigid_body.reset_forces(false);
+            rigid_body.reset_torques(false);
             if body.lifted {
                 continue; // new: not in the grid yet
             }
             if rigid_body.is_sleeping() {
                 continue; // resting: its cells can stay where they are
             }
-            let (lift, point, wet) = buoyancy(body, world);
+            let pose = *rigid_body.position();
+            let liquid = liquid_around(body, world);
+            body.surface = liquid.map(|(surface, _)| surface);
+            let (lift, point, wet) = buoyancy(body, &pose, liquid);
             if lift > 0.0 {
                 let force = Vector::new(0.0, -lift * GRAVITY);
                 rigid_body.add_force_at_point(force, to_rapier(point), false);
@@ -559,16 +576,37 @@ impl Bodies {
             body.lifted = false;
             let pose = *self.physics.bodies[body.handle].position();
             let displaced = stamp(body, &pose, world);
+            let (Some(left), Some(right)) = (
+                body.stamped.iter().map(|s| s.0).min(),
+                body.stamped.iter().map(|s| s.0).max(),
+            ) else {
+                continue; // nothing of it fit into the grid
+            };
             // Liquid and sand that were in the way move to where the object
-            // just was (so water flows around it), or else to free space nearby.
+            // just was (so they flow around it), or else to free space nearby.
+            //
+            // But liquid only goes where the object was if that spot is under
+            // the surface. Otherwise (an object floating, or splashing in) it
+            // goes on top of the liquid beside the object, which is where the
+            // level rises when something sinks in. Put on top of the object, it
+            // would raise the level only later, after flowing off, and the
+            // object would keep bobbing.
+            let surface = body.surface;
+            let under_surface = |&(_, y): &(i32, i32)| surface.is_some_and(|s| y as f32 >= s);
             let mut free: Vec<(i32, i32)> = body
                 .vacated
                 .drain(..)
                 .filter(|&(x, y)| world.get(x, y) == Some(Material::Empty))
                 .collect();
             for (x, y, cell) in displaced {
-                let spot = nearest(&mut free, x, y).or_else(|| find_empty_near(world, x, y));
-                if let Some((sx, sy)) = spot {
+                let spot = if cell.material.is_liquid() {
+                    nearest(&mut free, x, y, under_surface)
+                        .or_else(|| surface_spot(world, left, right, y))
+                        .or_else(|| nearest(&mut free, x, y, |_| true))
+                } else {
+                    nearest(&mut free, x, y, |_| true)
+                };
+                if let Some((sx, sy)) = spot.or_else(|| find_empty_near(world, x, y)) {
                     world.put_cell(sx, sy, cell);
                 }
             }
@@ -631,47 +669,105 @@ fn stamp(body: &mut Body, pose: &Pose, world: &mut World) -> Vec<(i32, i32, Cell
     displaced
 }
 
-/// How liquid carries the object, judged from where its cells are now.
-/// Goes row by row: a row with liquid at either end counts as under the
-/// surface. Returns the total lift (in cells of water), the point to push
-/// at, and which share of the object is wet (0 to 1).
-fn buoyancy(body: &Body, world: &World) -> (f32, Vec2, f32) {
-    let Some(top) = body.stamped.iter().map(|s| s.1).min() else {
+/// How liquid carries the object at `pose` (where its cells are now).
+/// `liquid` is the surface and weight of the liquid around it, from
+/// `liquid_around`. Returns the total lift (in cells of water), the point
+/// to push at, and which share of the object is wet (0 to 1).
+///
+/// Every cell of the object counts as far as it's below the surface, by its
+/// exact (unrounded, rotated) position. So the lift changes smoothly as the
+/// object moves, and a tilted object gets turned back the right way.
+///
+/// (An earlier version counted whole rows of grid cells, wet if there was
+/// liquid at either end. The lift then jumped by a whole row at a time, and
+/// liquid the object had just pushed aside counted as "under the surface",
+/// so objects kept bobbing and rocking.)
+fn buoyancy(body: &Body, pose: &Pose, liquid: Option<(f32, f32)>) -> (f32, Vec2, f32) {
+    let Some((surface, weight)) = liquid else {
         return (0.0, Vec2::ZERO, 0.0);
     };
-    let bottom = body.stamped.iter().map(|s| s.1).max().unwrap();
-    // Per row: leftmost x, rightmost x, number of cells.
-    let mut rows = vec![(i32::MAX, i32::MIN, 0); (bottom - top + 1) as usize];
-    for &(x, y, _) in &body.stamped {
-        let row = &mut rows[(y - top) as usize];
-        *row = (row.0.min(x), row.1.max(x), row.2 + 1);
-    }
-    let liquid_weight = |x: i32, y: i32| {
-        world
-            .get(x, y)
-            .filter(|m| m.is_liquid())
-            .map_or(0.0, |m| m.weight())
-    };
-    let (mut lift, mut point_sum, mut wet_cells) = (0.0, Vec2::ZERO, 0);
-    for (i, &(left, right, count)) in rows.iter().enumerate() {
-        let y = top + i as i32;
-        let weight = liquid_weight(left - 1, y).max(liquid_weight(right + 1, y));
-        if weight > 0.0 {
-            let row_lift = weight * count as f32;
-            lift += row_lift;
-            let middle = vec2((left + right + 1) as f32 / 2.0, y as f32 + 0.5);
-            point_sum += middle * row_lift;
-            wet_cells += count;
+    let (mut submerged, mut point_sum, mut cells) = (0.0, Vec2::ZERO, 0);
+    for y in 0..body.height {
+        for x in 0..body.width {
+            if body.cells[(y * body.width + x) as usize].material == Material::Empty {
+                continue;
+            }
+            cells += 1;
+            let local = vec2(x as f32 + 0.5, y as f32 + 0.5) - body.center;
+            let middle = from_rapier(pose.transform_point(to_rapier(local)));
+            // How much of the cell (1 cell high, from middle.y - 0.5 to
+            // middle.y + 0.5) is below the surface. y grows downward.
+            let share = (middle.y + 0.5 - surface).clamp(0.0, 1.0);
+            submerged += share;
+            point_sum += middle * share;
         }
     }
-    if lift == 0.0 {
+    if submerged == 0.0 {
         return (0.0, Vec2::ZERO, 0.0);
     }
     (
-        lift,
-        point_sum / lift,
-        wet_cells as f32 / body.stamped.len() as f32,
+        submerged * weight,
+        point_sum / submerged,
+        submerged / cells as f32,
     )
+}
+
+/// The liquid the object is in, if any: the y of its surface (the top edge
+/// of the highest liquid cell) and its weight. Looks at a few columns on
+/// each side of the object and averages them, so liquid that the object just
+/// pushed aside on one side hardly changes the level.
+fn liquid_around(body: &Body, world: &World) -> Option<(f32, f32)> {
+    // The area the object covers in the grid.
+    let left = body.stamped.iter().map(|s| s.0).min()?;
+    let right = body.stamped.iter().map(|s| s.0).max()?;
+    let top = body.stamped.iter().map(|s| s.1).min()?;
+    let bottom = body.stamped.iter().map(|s| s.1).max()?;
+
+    let columns = (left - LIQUID_SIDE_COLUMNS..left).chain(right + 1..=right + LIQUID_SIDE_COLUMNS);
+    let (mut surface_sum, mut weight_sum, mut found) = (0.0, 0.0, 0);
+    for x in columns {
+        // From one row below its lowest row: its cells are placed in the
+        // grid rounded, so its real bottom edge can reach up to a cell lower.
+        if let Some((surface, weight)) = liquid_in_column(world, x, top, bottom + 1) {
+            surface_sum += surface;
+            weight_sum += weight;
+            found += 1;
+        }
+    }
+    if found == 0 {
+        return None;
+    }
+    Some((surface_sum / found as f32, weight_sum / found as f32))
+}
+
+/// Looks up column x from row `bottom` toward row `top`, for liquid next to
+/// the object. Solid cells at the bottom (ground beside the object) are
+/// skipped. If it then finds empty space, there's no liquid on this side
+/// (a drop falling past doesn't count). If it finds liquid, it follows it
+/// up to its surface. Returns the surface's y and the liquid's average weight
+/// (oil floating on water gives something in between).
+fn liquid_in_column(world: &World, x: i32, top: i32, bottom: i32) -> Option<(f32, f32)> {
+    let mut y = bottom;
+    while y >= top && world.get(x, y).is_some_and(|m| m.is_solid()) {
+        y -= 1;
+    }
+    if y < top || !world.get(x, y).is_some_and(|m| m.is_liquid()) {
+        return None;
+    }
+    let (mut weight_sum, mut count) = (0.0, 0);
+    // Liquid more than 2 rows above the object's top covers it completely
+    // either way, so stop looking there.
+    while y >= top - 2 {
+        match world.get(x, y) {
+            Some(m) if m.is_liquid() => {
+                weight_sum += m.weight();
+                count += 1;
+                y -= 1;
+            }
+            _ => break,
+        }
+    }
+    Some(((y + 1) as f32, weight_sum / count as f32))
 }
 
 /// An empty cell close to (x, y), if there is one.
@@ -688,11 +784,45 @@ fn find_empty_near(world: &World, x: i32, y: i32) -> Option<(i32, i32)> {
     None
 }
 
-/// Takes the spot closest to (x, y) out of `spots`.
-fn nearest(spots: &mut Vec<(i32, i32)>, x: i32, y: i32) -> Option<(i32, i32)> {
+/// Takes the spot closest to (x, y) out of `spots`, among those that
+/// `allowed` accepts.
+fn nearest(
+    spots: &mut Vec<(i32, i32)>,
+    x: i32,
+    y: i32,
+    allowed: impl Fn(&(i32, i32)) -> bool,
+) -> Option<(i32, i32)> {
     let distance = |&(sx, sy): &(i32, i32)| (sx - x).pow(2) + (sy - y).pow(2);
-    let i = (0..spots.len()).min_by_key(|&i| distance(&spots[i]))?;
+    let i = (0..spots.len())
+        .filter(|&i| allowed(&spots[i]))
+        .min_by_key(|&i| distance(&spots[i]))?;
     Some(spots.swap_remove(i))
+}
+
+/// A place for liquid pushed out of row `y` by an object that covers the
+/// columns `left` to `right`: on top of the liquid beside the object, at the
+/// lowest spot up to POUR_REACH columns away (the closest one, if several
+/// are equally low). In each column it goes up from row `y` through the
+/// liquid to the first empty cell.
+fn surface_spot(world: &World, left: i32, right: i32, y: i32) -> Option<(i32, i32)> {
+    let mut best: Option<(i32, i32)> = None;
+    for distance in 1..=POUR_REACH {
+        for x in [left - distance, right + distance] {
+            let mut top = y;
+            while world.get(x, top).is_some_and(|m| m.is_liquid()) {
+                top -= 1;
+            }
+            if world.get(x, top) != Some(Material::Empty) {
+                continue; // something solid, or the edge of the world
+            }
+            // `is_none_or`: true if there's no best spot yet, or if this one
+            // is lower (bigger y).
+            if best.is_none_or(|(_, best_y)| top > best_y) {
+                best = Some((x, top));
+            }
+        }
+    }
+    best
 }
 
 /// Rebuilds rapier's rectangles for the static ground in one chunk.

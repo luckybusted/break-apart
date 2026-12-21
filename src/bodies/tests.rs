@@ -212,3 +212,53 @@ fn wood_floats_and_stone_sinks() {
         "water went from {water} to {water_left}"
     );
 }
+
+/// Drops a wood object into a pool of `liquid` (turning it as it falls, by
+/// `spin` radians per second) and returns how it moves after `steps` steps:
+/// (y of its middle, angle, speed, turning speed).
+fn drop_wood_into(liquid: Material, spin: f32, steps: usize) -> (f32, f32, f32, f32) {
+    let (mut world, mut bodies, mut particles) = setup();
+    fill(&mut world, (0, 40), (119, 79), liquid);
+    make_object(
+        &mut world,
+        &mut bodies,
+        &mut particles,
+        (40, 10),
+        (60, 15),
+        Material::Wood,
+    );
+    let handle = bodies.list[0].handle;
+    bodies.physics.bodies[handle].set_angvel(spin, true);
+    run(&mut world, &mut bodies, &mut particles, steps);
+    assert_eq!(bodies.len(), 1);
+    let rigid_body = &bodies.physics.bodies[bodies.list[0].handle];
+    (
+        rigid_body.translation().y,
+        rigid_body.rotation().angle(),
+        rigid_body.linvel().length(),
+        rigid_body.angvel(),
+    )
+}
+
+#[test]
+fn wood_comes_to_rest_in_oil() {
+    // It used to keep spinning: rapier keeps torques until they're cleared,
+    // so the buoyancy torques of all earlier steps added up.
+    let (y, angle, speed, turning) = drop_wood_into(Material::Oil, 0.0, 600);
+    assert!(turning.abs() < 0.1, "still turning at {turning} rad/s");
+    assert!(speed < 1.0, "still moving at {speed} cells/s");
+    // Lying flat (either side up), floating: the oil's surface is at
+    // about y = 39 (the object raised it).
+    let tilt = angle.sin().abs();
+    assert!(tilt < 0.05, "tilted, at angle {angle}");
+    assert!((37.0..43.0).contains(&y), "wood is at y = {y}");
+}
+
+#[test]
+fn spinning_wood_settles_in_water() {
+    let (_, angle, speed, turning) = drop_wood_into(Material::Water, 6.0, 900);
+    assert!(turning.abs() < 0.1, "still turning at {turning} rad/s");
+    assert!(speed < 1.0, "still moving at {speed} cells/s");
+    let tilt = angle.sin().abs();
+    assert!(tilt < 0.05, "tilted, at angle {angle}");
+}

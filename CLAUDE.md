@@ -58,8 +58,13 @@ sandbox mode where you paint materials and destroy things.
    written back rotated (cells carry a `body` id). Lost cells → the body is
    rebuilt and splits into connected pieces. Physics shapes are greedy
    rectangles (per material, for weight); the static ground is rebuilt per
-   chunk near bodies when its solid version changes. Buoyancy per row in liquid.
-   No stress yet (only cut-off pieces fall); bodies don't push the player.
+   chunk near bodies when its solid version changes. Buoyancy: one liquid
+   surface level per body (from a few columns beside it), and each cell
+   counts by its exact rotated position below it. Liquid a body pushes
+   aside goes into the cells it left if they're under the surface, else on
+   top of the liquid beside it. rapier keeps forces *and* torques until
+   cleared: reset both every step. No stress yet (only cut-off pieces
+   fall); bodies don't push the player.
 6. **Later:** heat/temperature, explosions.
 
 ## Roadmap
@@ -72,10 +77,13 @@ sandbox mode where you paint materials and destroy things.
 - [ ] Step 6: sandbox tools (brush size, spawn objects, pause/step, save/load).
 
 ## To do
-- [ ] Look at the physics of wood falling into oil: the wood swirls around
-      instead of settling. (Noticed by the user after step 5.) Likely places:
-      buoyancy and liquid drag in `src/bodies.rs` (oil weighs 0.8, wood 0.55),
-      and displaced oil being moved around the object.
+- [x] Wood falling into oil swirled instead of settling. Cause: buoyancy
+      torques were never cleared (`reset_torques`), so they added up. Fixed,
+      plus smoother buoyancy (see Architecture 5).
+- [ ] A very thin, wide wooden plank (e.g. 30×3) in water still bobs up and
+      down (~25 cells/s) instead of settling. The water level beside it
+      lags behind its movement, a row at a time. Oil and thicker pieces settle.
+- [ ] Add weight to the player.
 
 ## Reference
 Petri Purho's GDC 2019 talk "Exploring the Tech and Design of Noita" explains these
