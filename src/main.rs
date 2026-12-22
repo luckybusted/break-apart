@@ -5,6 +5,7 @@ mod background;
 mod bodies;
 mod camera;
 mod chunk;
+mod explosions;
 mod figure;
 mod maps;
 mod material;
@@ -14,6 +15,7 @@ mod particles;
 mod pattern;
 mod player;
 mod sandbox;
+mod sound;
 mod weapons;
 mod world;
 
@@ -29,6 +31,7 @@ use menu::{Action, Logo, Mode, Screen};
 use particles::Particles;
 use player::{Player, PlayerInput};
 use sandbox::{Sandbox, TOOLBAR_MARGIN, draw_button, draw_play_button, play_button_rect};
+use sound::Speaker;
 use weapons::{Arsenal, Weapon};
 use world::World;
 
@@ -216,6 +219,7 @@ async fn main() {
     let mut arsenal = Arsenal::new();
     let mut backgrounds = Backgrounds::new(WORLD_WIDTH, WORLD_HEIGHT);
     let logo = Logo::new();
+    let mut speaker = Speaker::new();
     // Scenery for the start screen. Choosing anything there clears it.
     TITLE_MAP.build(&mut world);
     camera.center_on(TITLE_VIEW);
@@ -258,6 +262,9 @@ async fn main() {
         if is_key_pressed(KeyCode::G) {
             show_chunks = !show_chunks;
         }
+        if is_key_pressed(KeyCode::M) {
+            speaker.toggle_mute();
+        }
         if !is_mouse_button_down(MouseButton::Left) {
             mouse_held_from_menu = false;
         }
@@ -286,7 +293,7 @@ async fn main() {
                     sandbox.handle_input(&mut world, &camera, mouse);
                 }
                 Some(Mode::Game(_) | Mode::SandboxGame) => {
-                    let keys = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3];
+                    let keys = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3, KeyCode::Key4];
                     for (key, weapon) in keys.into_iter().zip(Weapon::ALL) {
                         if is_key_pressed(key) {
                             arsenal.selected = weapon;
@@ -313,21 +320,42 @@ async fn main() {
             unsimulated_time = (unsimulated_time + frame_time).min(step_time * 4.0);
         }
         let aim = camera.screen_to_world(mouse);
+        // On fast screens, some frames come without a simulation step.
+        let will_step = unsimulated_time >= step_time;
         while unsimulated_time >= step_time {
             // `if let Some(p) = &mut player` = "if there is a player, call it p".
             if playing && let Some(p) = &mut player {
                 p.update(&mut world, &read_player_input(aim));
                 let trigger = is_mouse_button_down(MouseButton::Left) && !mouse_held_from_menu;
-                arsenal.update(trigger, p.muzzle(), p.aim_direction(), &mut particles);
+                let (muzzle, direction) = (p.muzzle(), p.aim_direction());
+                let noises = &mut world.noises;
+                arsenal.update(trigger, muzzle, direction, &mut particles, noises);
             }
             particles.update(&mut world);
             world.update();
+            explosions::update(&mut world, &mut particles);
             bodies.update(&mut world, &mut particles);
+            // `mem::take` moves the list out and leaves an empty one.
+            let blasts = std::mem::take(&mut world.blasts);
+            bodies.push_away(&blasts);
+            for blast in blasts {
+                camera.shake_from(blast.pos, blast.radius);
+                if let Some(p) = &mut player {
+                    p.push_away(blast);
+                }
+            }
             unsimulated_time -= step_time;
         }
         if playing && let Some(p) = &player {
             camera.follow(p.center(), frame_time);
         }
+        // Frames without a step have no noises, but that doesn't mean it's
+        // silent. An open menu does: the simulation stands still.
+        if will_step || menu_open {
+            speaker.play(&mut world.noises, camera.center());
+        }
+
+        camera.update_shake(if menu_open { 1.0 } else { frame_time });
 
         // ---------- Drawing ----------
         clear_background(Color::from_rgba(8, 8, 12, 255));
@@ -379,7 +407,7 @@ async fn main() {
             Some(Mode::Sandbox) => {
                 sandbox.draw(&camera, mouse);
                 draw_play_button(false);
-                "P: play  Left: paint  Right: erase  1-7: material  E: eraser  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  Esc: menu"
+                "P: play  Left: paint  Right: erase  1-8: material  E: eraser  WASD: move  Scroll: zoom  G: chunks  C: clear  M: sound  Esc: menu"
             }
             Some(Mode::Game(_) | Mode::SandboxGame) => {
                 draw_weapon_bar(arsenal.selected);
@@ -389,7 +417,7 @@ async fn main() {
                 if playing {
                     draw_crosshair(mouse);
                 }
-                "A/D: run  W/Space: jump  Right mouse: fly  Left mouse: shoot  1-3: weapon  Scroll: zoom  Esc: menu"
+                "A/D: run  W/Space: jump  Right mouse: fly  Left mouse: shoot  1-4: weapon  Scroll: zoom  M: sound  Esc: menu"
             }
             None => "",
         };
@@ -407,6 +435,8 @@ async fn main() {
                 Color::from_rgba(0, 0, 0, 150),
             );
             draw_text(&stats, TOOLBAR_MARGIN, screen_height() - 36.0, 20.0, WHITE);
+            let sound = if speaker.is_muted() { " (off)" } else { "" };
+            let help = help.replace("M: sound", &format!("M: sound{sound}"));
             let help = format!("{help}  {} FPS", get_fps());
             draw_text(
                 &help,

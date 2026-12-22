@@ -25,6 +25,8 @@ pub enum Material {
     Earth,
     /// Grows on top of earth. Burns off quickly and leaves the earth bare.
     Grass,
+    /// Explodes when it burns, is shot, or is hit by another explosion.
+    Dynamite,
     /// A flame: rises, flickers, and burns out quickly.
     Fire,
     /// Burning wood: stays in place, burns for a long time, sends up flames.
@@ -39,7 +41,7 @@ impl Material {
     /// are in sandbox.rs).
     /// Painting with `Empty` is the eraser. Fire, smoke and steam aren't
     /// here: they come from playing (flamethrower, burning things).
-    pub const PICKER: [Material; 8] = [
+    pub const PICKER: [Material; 9] = [
         Material::Sand,
         Material::Water,
         Material::Oil,
@@ -47,18 +49,20 @@ impl Material {
         Material::Wood,
         Material::Earth,
         Material::Grass,
+        Material::Dynamite,
         Material::Empty,
     ];
 
     /// The materials that hold together as one structure. A piece of
     /// structure that gets cut off from everything falls as a loose object.
     /// (Sand is solid too, but it's loose grains.)
-    pub const STRUCTURE: [Material; 5] = [
+    pub const STRUCTURE: [Material; 6] = [
         Material::Stone,
         Material::Wood,
         Material::Ember,
         Material::Earth,
         Material::Grass,
+        Material::Dynamite,
     ];
 
     /// The name shown in the picker.
@@ -72,6 +76,7 @@ impl Material {
             Material::Wood => "Wood",
             Material::Earth => "Earth",
             Material::Grass => "Grass",
+            Material::Dynamite => "Dynamite",
             Material::Fire => "Fire",
             Material::Ember => "Burning wood",
             Material::Smoke => "Smoke",
@@ -143,6 +148,14 @@ impl Material {
                 [120, 176, 62],
                 [176, 214, 92],
             ],
+            Material::Dynamite => [
+                [60, 24, 30],
+                [110, 30, 34],
+                [160, 40, 40],
+                [204, 58, 48],
+                [232, 104, 72],
+                [246, 222, 176],
+            ],
             Material::Fire => [
                 [140, 30, 30],
                 [196, 52, 30],
@@ -213,7 +226,8 @@ impl Material {
             | Material::Wood
             | Material::Ember
             | Material::Earth
-            | Material::Grass => 100,
+            | Material::Grass
+            | Material::Dynamite => 100,
         }
     }
 
@@ -241,6 +255,7 @@ impl Material {
             Material::Ember => 0.45,
             Material::Earth => 1.6,
             Material::Grass => 0.8,
+            Material::Dynamite => 1.3,
             Material::Water => 1.0,
             Material::Oil => 0.8,
             _ => 0.0,
@@ -256,7 +271,7 @@ impl Material {
     /// its power for every cell it breaks. 0 for things that aren't solid.
     pub fn hardness(self) -> f32 {
         match self {
-            Material::Sand | Material::Grass => 1.0,
+            Material::Sand | Material::Grass | Material::Dynamite => 1.0,
             Material::Ember | Material::Earth => 2.0,
             Material::Wood => 3.0,
             Material::Stone => 6.0,
@@ -296,6 +311,7 @@ impl Material {
             Material::Wood => 0.03,
             Material::Oil => 0.3,
             Material::Grass => 0.15,
+            Material::Dynamite => 0.3,
             _ => 0.0,
         }
     }

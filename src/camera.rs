@@ -23,6 +23,11 @@ const PAN_SPEED: f32 = 900.0;
 /// so the floor isn't hidden behind the help text at the bottom of the screen.
 const BOTTOM_MARGIN: f32 = 60.0;
 
+/// Explosions shake the picture by up to this much, in screen points.
+const MAX_SHAKE: f32 = 14.0;
+/// How quickly the shaking fades (higher = faster).
+const SHAKE_FADE: f32 = 7.0;
+
 /// How quickly the camera catches up with the player (higher = faster).
 const FOLLOW_SPEED: f32 = 8.0;
 
@@ -34,6 +39,10 @@ pub struct Camera {
     /// Scroll-wheel movement that hasn't added up to a zoom step yet.
     unused_scroll: f32,
     world_size: Vec2,
+    /// How strongly the picture shakes, in screen points.
+    shake: f32,
+    /// Where the shaking has moved the picture right now.
+    shake_offset: Vec2,
 }
 
 impl Camera {
@@ -45,9 +54,29 @@ impl Camera {
             zoom_level: START_ZOOM,
             unused_scroll: 0.0,
             world_size,
+            shake: 0.0,
+            shake_offset: Vec2::ZERO,
         };
         camera.keep_in_world();
         camera
+    }
+
+    /// An explosion at `pos` (in the world) shakes the picture: more if
+    /// it's big and close.
+    pub fn shake_from(&mut self, pos: Vec2, radius: f32) {
+        let distance = pos.distance(self.center);
+        let closeness = (1.0 - distance / 350.0).max(0.0);
+        self.shake = (self.shake + radius * 0.45 * closeness).min(MAX_SHAKE);
+    }
+
+    /// Moves the shaking on by one frame.
+    pub fn update_shake(&mut self, frame_time: f32) {
+        self.shake *= (-SHAKE_FADE * frame_time).exp();
+        if self.shake < 0.5 {
+            self.shake = 0.0;
+        }
+        let random = || rand::gen_range(-1.0, 1.0);
+        self.shake_offset = (vec2(random(), random()) * self.shake).round();
     }
 
     /// The point of the world (in cells) in the middle of the screen.
@@ -63,7 +92,7 @@ impl Camera {
     /// Converts a world position (in cells) to a screen position (in points).
     pub fn world_to_screen(&self, world: Vec2) -> Vec2 {
         let screen_center = vec2(screen_width(), screen_height()) / 2.0;
-        screen_center + (world - self.center) * self.scale()
+        screen_center + (world - self.center) * self.scale() + self.shake_offset
     }
 
     /// Converts a screen position to a world position. Round down

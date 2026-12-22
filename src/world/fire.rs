@@ -1,9 +1,11 @@
 //! Fire: flames, burning wood, and what fire does to the cells around it.
 
+use macroquad::prelude::{Vec2, vec2};
 use macroquad::rand::gen_range;
 
-use super::World;
+use super::{Blast, Fuse, World};
 use crate::material::Material;
+use crate::sound::Sound;
 
 /// The chance per step that a flame moves up (it flickers, so not always).
 const FLAME_RISE_CHANCE: f32 = 0.6;
@@ -25,6 +27,17 @@ const STEAM_CHANCE: f32 = 0.2;
 
 /// Burning oil lasts this many times longer than a normal flame.
 const OIL_FIRE_LIFE_FACTOR: u16 = 2;
+
+/// How loud one burning cell is. About 600 of them are as loud as it gets.
+const BURNING_LOUDNESS: f32 = 0.04;
+
+/// Dynamite explodes this many steps after it was lit. The short delay
+/// makes several packs go off one after another.
+const DYNAMITE_DELAY: u32 = 7;
+/// Dynamite goes off in lumps of at most this many cells.
+const MAX_DYNAMITE_LUMP: usize = 1500;
+/// How far an explosion can reach, however much dynamite there is.
+const MAX_BLAST_RADIUS: f32 = 45.0;
 
 /// The 8 cells around a cell, as (dx, dy) offsets.
 const NEIGHBORS: [(i32, i32); 8] = [
@@ -50,6 +63,7 @@ impl World {
         }
         match self.get(x, y) {
             Some(Material::Wood) => self.transform(x, y, Material::Ember),
+            Some(Material::Dynamite) => self.detonate(x, y),
             Some(Material::Grass) => self.transform(x, y, Material::Fire),
             Some(Material::Oil) => {
                 self.transform(x, y, Material::Fire);
@@ -57,6 +71,36 @@ impl World {
                 self.cells[index].life *= OIL_FIRE_LIFE_FACTOR;
             }
             _ => {}
+        }
+    }
+
+    /// Sets off the dynamite at (x, y) and all that's connected to it: it
+    /// turns into flames, and explodes a moment later. The more there is,
+    /// the bigger the explosion.
+    pub fn detonate(&mut self, x: i32, y: i32) {
+        let mut to_visit = vec![(x, y)];
+        let mut cells = 0;
+        let mut sum = Vec2::ZERO;
+        while let Some((x, y)) = to_visit.pop() {
+            if cells >= MAX_DYNAMITE_LUMP || self.get(x, y) != Some(Material::Dynamite) {
+                continue;
+            }
+            self.transform(x, y, Material::Fire);
+            cells += 1;
+            sum += vec2(x as f32 + 0.5, y as f32 + 0.5);
+            for (dx, dy) in NEIGHBORS {
+                to_visit.push((x + dx, y + dy));
+            }
+        }
+        if cells > 0 {
+            let radius = 8.0 + 2.2 * (cells as f32).sqrt();
+            self.fuses.push(Fuse {
+                blast: Blast {
+                    pos: sum / cells as f32,
+                    radius: radius.min(MAX_BLAST_RADIUS),
+                },
+                steps: DYNAMITE_DELAY,
+            });
         }
     }
 
@@ -111,6 +155,8 @@ impl World {
         // Burning cells change every step (their color flickers), so they
         // stay awake and get redrawn.
         self.wake_around(x, y);
+        self.noises
+            .add(Sound::Fire, vec2(x as f32, y as f32), BURNING_LOUDNESS);
         let index = self.index(x, y);
         if self.cells[index].life > 0 {
             self.cells[index].life -= 1;

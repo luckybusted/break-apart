@@ -20,8 +20,9 @@ use crate::camera::Camera;
 use crate::chunk::CellRect;
 use crate::figure::{self, Look, Pose, SHOULDER_HEIGHT};
 use crate::material::Material;
+use crate::sound::Sound;
 use crate::weapons::Weapon;
-use crate::world::{BodyHit, World};
+use crate::world::{Blast, BodyHit, World};
 
 /// Size of the player's collision box, in cells.
 pub const WIDTH: f32 = 5.0;
@@ -62,6 +63,11 @@ const LANDING_PUSH: f32 = 0.5;
 /// Simulation steps per second. The player's speeds are per step, the loose
 /// objects' (rapier's) per second.
 const STEPS_PER_SECOND: f32 = 60.0;
+
+/// Explosions throw the player this fast (in cells per step) at most, and
+/// up to this many times further away than they destroy things.
+const BLAST_SPEED: f32 = 4.0;
+const BLAST_REACH: f32 = 1.6;
 
 /// Length of the weapon barrel, in cells.
 const BARREL_LENGTH: f32 = 6.0;
@@ -244,13 +250,35 @@ impl Player {
 
         self.distance += (self.pos.x - old_x) * self.facing();
         self.air_time = if self.on_ground { 0 } else { self.air_time + 1 };
+        let was_swimming = self.swimming;
         self.swimming = depth > 0.3;
+
+        // Falling fast makes a noise at the end (as loud as the speed).
+        let loudness = (falling_speed / 4.0).min(1.0);
+        if self.swimming && !was_swimming && falling_speed > 1.0 {
+            world.noises.add(Sound::Splash, self.pos, loudness);
+        } else if self.on_ground && !was_on_ground && falling_speed > 1.0 {
+            world.noises.add(Sound::Land, self.pos, loudness);
+        }
+        if self.flying {
+            world.noises.add(Sound::Jetpack, self.pos, 1.0);
+        }
 
         let surface = liquid.map(|(surface, _)| surface);
         self.take_up_space(world, surface);
         if self.on_ground {
             let landing_speed = if was_on_ground { 0.0 } else { falling_speed };
             self.press_on_loose_objects(world, landing_speed);
+        }
+    }
+
+    /// An explosion throws the player away from it. (It doesn't hurt.)
+    pub fn push_away(&mut self, blast: Blast) {
+        let offset = self.center() - blast.pos;
+        let strength = 1.0 - offset.length() / (blast.radius * BLAST_REACH);
+        if strength > 0.0 {
+            let direction = (offset.normalize_or_zero() + vec2(0.0, -0.5)).normalize_or_zero();
+            self.vel += direction * strength * BLAST_SPEED;
         }
     }
 

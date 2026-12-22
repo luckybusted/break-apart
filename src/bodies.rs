@@ -24,6 +24,7 @@
 //! glam math library than macroquad's `Vec2`), so we convert between the two.
 
 use macroquad::prelude::{Vec2, vec2};
+use macroquad::rand::gen_range;
 use rapier2d::dynamics::{RigidBodyBuilder, RigidBodyHandle};
 use rapier2d::geometry::{ColliderBuilder, ColliderHandle, SharedShape};
 use rapier2d::math::{Pose, Vector};
@@ -32,7 +33,8 @@ use rapier2d::pipeline::PhysicsWorld;
 use crate::chunk::CHUNK_SIZE;
 use crate::material::Material;
 use crate::particles::{Kind, Particle, Particles};
-use crate::world::{Cell, World};
+use crate::sound::Sound;
+use crate::world::{Blast, Cell, World};
 
 /// Gravity in cells per second², the same as the player's.
 const GRAVITY: f32 = 540.0;
@@ -58,6 +60,20 @@ const BOUNCINESS: f32 = 0.1;
 /// the share of speed lost per second.
 const AIR_DRAG: f32 = 0.05;
 const LIQUID_DRAG: f32 = 8.0;
+
+/// Objects that lose at least this much speed at once (in cells per second)
+/// hit something, which makes a noise. The rest is how fast and how heavy
+/// (as the square root of the mass) they must be for the loudest noise.
+const MIN_HIT_SPEED: f32 = 35.0;
+const LOUDEST_HIT_SPEED: f32 = 220.0;
+const LOUDEST_HIT_SIZE: f32 = 25.0;
+
+/// How hard explosions push objects: the speed (in cells per second) at
+/// most, and a factor for heavier ones, which get less of it.
+const MAX_BLAST_SPEED: f32 = 260.0;
+const BLAST_PUSH: f32 = 70.0;
+/// Explosions push objects this many times further than they destroy.
+const BLAST_REACH: f32 = 2.0;
 
 /// The ground shape is kept up to date this far (in cells) around objects.
 const GROUND_MARGIN: f32 = 12.0;
@@ -104,6 +120,10 @@ struct Body {
     /// The y of the surface of the liquid it was in before the last step
     /// (see `liquid_around`), or `None` if it wasn't in liquid.
     surface: Option<f32>,
+    /// How fast it moved before the last physics step.
+    old_velocity: Vec2,
+    /// Made mostly of wood: it sounds different.
+    wooden: bool,
 }
 
 /// The rapier rectangles of the static ground in one chunk.
@@ -216,8 +236,20 @@ impl Bodies {
     /// One simulation step. Call it after `World::update`.
     pub fn update(&mut self, world: &mut World, particles: &mut Particles) {
         self.apply_bullet_hits(world);
+        let old_count = self.list.len();
         self.check_damage(world, particles);
         self.drop_cut_off_pieces(world, particles);
+        // `if let ... &&`: only if there are more than before.
+        if self.list.len() > old_count
+            && let Some(body) = self.list.last()
+        {
+            let rigid_body = &self.physics.bodies[body.handle];
+            let loudness = rigid_body.mass().sqrt() / LOUDEST_HIT_SIZE;
+            let pos = from_rapier(rigid_body.translation());
+            world
+                .noises
+                .add(Sound::Crack, pos, loudness.clamp(0.25, 1.0));
+        }
         if self.list.is_empty() {
             return;
         }
@@ -225,6 +257,30 @@ impl Bodies {
         self.lift(world);
         self.physics.step();
         self.put_back(world);
+    }
+
+    /// Explosions push the objects around them away, and make them spin.
+    pub fn push_away(&mut self, blasts: &[Blast]) {
+        for blast in blasts {
+            for body in &self.list {
+                let rigid_body = &mut self.physics.bodies[body.handle];
+                let offset = from_rapier(rigid_body.translation()) - blast.pos;
+                let strength = 1.0 - offset.length() / (blast.radius * BLAST_REACH);
+                if strength <= 0.0 {
+                    continue;
+                }
+                // A bigger object catches more of the explosion, but only
+                // about with its width, while its weight grows with its area.
+                // So the speed goes down with the square root of the mass.
+                let mass = rigid_body.mass();
+                let speed = (blast.radius * BLAST_PUSH / mass.sqrt()).min(MAX_BLAST_SPEED);
+                // Slightly upward, so things on the ground lift off.
+                let direction = (offset.normalize_or_zero() + vec2(0.0, -0.4)).normalize_or_zero();
+                rigid_body.apply_impulse(to_rapier(direction * speed * strength * mass), true);
+                let spin = rigid_body.angvel() + gen_range(-6.0, 6.0) * strength;
+                rigid_body.set_angvel(spin, true);
+            }
+        }
     }
 
     /// Bullets push the objects they hit.
@@ -344,6 +400,10 @@ impl Bodies {
             sum += cell_center(gx, gy);
         }
         let center = sum / cells.len() as f32;
+        let wood_cells = cells
+            .iter()
+            .filter(|c| matches!(c.2.material, Material::Wood | Material::Ember))
+            .count();
 
         let world_center = to_world(center + vec2(min_x as f32, min_y as f32));
         let velocity = motion.velocity_at(world_center);
@@ -391,6 +451,8 @@ impl Bodies {
             lifted: true, // its cells are out of the world: write them in after the step
             vacated: Vec::new(),
             surface: None,
+            old_velocity: velocity,
+            wooden: wood_cells * 2 > cells.len(),
         });
     }
 
@@ -405,53 +467,69 @@ impl Bodies {
         let first_fill = self.fills + 1;
         self.fill_held.clear();
 
+        // All pieces around all cuts. `mark - first_fill` is a piece's place
+        // in this list.
+        let mut pieces: Vec<Piece> = Vec::new();
+        // Which pieces belonged together until now: `groups[i]` is the
+        // number of piece i's group.
+        let mut groups: Vec<usize> = Vec::new();
+
         // Cells destroyed next to each other (one bullet hole) are one cut.
         for cut in touching_groups(removed) {
-            let first_fill_of_cut = self.fills + 1;
-            // The pieces around the cut. Each is found once, from the
-            // first of its cells next to the cut.
-            let mut pieces = Vec::new();
+            // The group of the pieces around this cut.
+            let mut group_of_cut = None;
             for &(x, y) in &cut {
                 for (dx, dy) in NEIGHBORS {
                     let (nx, ny) = (x + dx, y + dy);
                     if !world.cell(nx, ny).is_some_and(|c| c.is_static_structure()) {
                         continue;
                     }
-                    let mark = self.marks[ny as usize * world.width + nx as usize];
-                    if mark >= first_fill_of_cut {
-                        continue; // part of a piece we already found
+                    let mut mark = self.marks[ny as usize * world.width + nx as usize];
+                    if mark < first_fill {
+                        // Not part of a piece we already found.
+                        let piece = self.flood_fill(world, nx, ny, first_fill);
+                        pieces.push(piece);
+                        groups.push(groups.len()); // for now a group of its own
+                        mark = self.fills;
                     }
-                    if mark >= first_fill && self.fill_held[(mark - first_fill) as usize] {
-                        // Part of a piece an earlier cut already found to be held.
-                        pieces.push(Piece {
-                            cells: Vec::new(),
-                            held: true,
-                        });
-                        continue;
+                    let group = groups[(mark - first_fill) as usize];
+                    let joined = *group_of_cut.get_or_insert(group);
+                    if group != joined {
+                        // Two groups at the same cut were one structure.
+                        for g in groups.iter_mut().filter(|g| **g == group) {
+                            *g = joined;
+                        }
                     }
-                    let piece = self.flood_fill(world, nx, ny, first_fill);
-                    pieces.push(piece);
                 }
             }
+        }
 
-            // If nothing holds any of the pieces, the biggest one stays.
-            let biggest_stays = if pieces.iter().any(|p| p.held) {
-                None
-            } else {
-                // `max_by_key` finds the piece with the most cells.
-                (0..pieces.len()).max_by_key(|&i| pieces[i].cells.len())
-            };
-            for (i, piece) in pieces.into_iter().enumerate() {
-                if piece.held || Some(i) == biggest_stays {
-                    continue;
-                }
-                let cells = piece
-                    .cells
-                    .into_iter()
-                    .map(|(x, y)| (x, y, world.take_cell(x, y)))
-                    .collect();
-                self.spawn_piece(cells, Pose::IDENTITY, Motion::STILL, particles);
+        // A structure that nothing held even before the cuts (painted in the
+        // sky) doesn't fall: its biggest piece stays. It takes the whole
+        // group to know. An explosion makes many cuts at once, and a cut
+        // high up can lie between pieces that another cut, further down,
+        // has just separated from the ground.
+        let mut stays = vec![false; pieces.len()];
+        for group in 0..pieces.len() {
+            let members = || (0..pieces.len()).filter(|&i| groups[i] == group);
+            if members().any(|i| pieces[i].held) {
+                continue;
             }
+            // `max_by_key` finds the piece with the most cells.
+            if let Some(biggest) = members().max_by_key(|&i| pieces[i].cells.len()) {
+                stays[biggest] = true;
+            }
+        }
+        for (piece, stays) in pieces.into_iter().zip(stays) {
+            if piece.held || stays {
+                continue;
+            }
+            let cells = piece
+                .cells
+                .into_iter()
+                .map(|(x, y)| (x, y, world.take_cell(x, y)))
+                .collect();
+            self.spawn_piece(cells, Pose::IDENTITY, Motion::STILL, particles);
         }
     }
 
@@ -537,6 +615,7 @@ impl Bodies {
             // cleared, so clear both: buoyancy is worked out anew each step.
             rigid_body.reset_forces(false);
             rigid_body.reset_torques(false);
+            body.old_velocity = from_rapier(rigid_body.linvel());
             if body.lifted {
                 continue; // new: not in the grid yet
             }
@@ -545,7 +624,14 @@ impl Bodies {
             }
             let pose = *rigid_body.position();
             let liquid = liquid_around(body, world);
+            let was_dry = body.surface.is_none();
             body.surface = liquid.map(|(surface, _)| surface);
+            let speed = body.old_velocity.length();
+            if was_dry && body.surface.is_some() && speed > MIN_HIT_SPEED {
+                let pos = from_rapier(rigid_body.translation());
+                let loudness = hit_loudness(speed, rigid_body.mass());
+                world.noises.add(Sound::Splash, pos, loudness);
+            }
             let (lift, point, wet) = buoyancy(body, &pose, liquid);
             if lift > 0.0 {
                 let force = Vector::new(0.0, -lift * GRAVITY);
@@ -567,7 +653,20 @@ impl Bodies {
                 continue;
             }
             body.lifted = false;
-            let pose = *self.physics.bodies[body.handle].position();
+            let rigid_body = &self.physics.bodies[body.handle];
+            let pose = *rigid_body.position();
+            // Did it hit something?
+            let change = (from_rapier(rigid_body.linvel()) - body.old_velocity).length();
+            if change > MIN_HIT_SPEED {
+                let sound = if body.wooden {
+                    Sound::Knock
+                } else {
+                    Sound::Thud
+                };
+                let loudness = hit_loudness(change, rigid_body.mass());
+                let pos = from_rapier(rigid_body.translation());
+                world.noises.add(sound, pos, loudness);
+            }
             let displaced = stamp(body, &pose, world);
             let (Some(left), Some(right)) = (
                 body.stamped.iter().map(|s| s.0).min(),
@@ -897,6 +996,12 @@ fn to_rapier(v: Vec2) -> Vector {
 
 fn from_rapier(v: Vector) -> Vec2 {
     vec2(v.x, v.y)
+}
+
+/// How loud it is (0 to 1) when something of this `mass` hits something and
+/// loses `speed`.
+fn hit_loudness(speed: f32, mass: f32) -> f32 {
+    (speed / LOUDEST_HIT_SPEED).min(1.0) * (mass.sqrt() / LOUDEST_HIT_SIZE).min(1.0)
 }
 
 #[cfg(test)]

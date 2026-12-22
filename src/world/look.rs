@@ -44,7 +44,11 @@ impl World {
             Material::Sand => cell.shade,
             // Solid things are lit from above: a light edge where there's
             // air above, a dark one where there's air below.
-            Material::Stone | Material::Wood | Material::Earth | Material::Grass => {
+            Material::Stone
+            | Material::Wood
+            | Material::Earth
+            | Material::Grass
+            | Material::Dynamite => {
                 if self.is_open(x, y - 1) {
                     shift(cell.shade, 2)
                 } else if self.is_open(x, y + 1) {

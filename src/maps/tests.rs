@@ -80,6 +80,17 @@ fn maps_are_at_rest_when_loaded() {
     }
 }
 
+/// Everything that holds together is connected to an edge of the world.
+/// Otherwise it would hang in the air, even with all below it blown up.
+#[test]
+fn nothing_hangs_in_the_air() {
+    for map in Map::ALL {
+        let (world, _) = build(map);
+        let hanging = hanging_cells(&world);
+        assert!(hanging.is_empty(), "{map:?}: {hanging:?} hang in the air");
+    }
+}
+
 #[test]
 fn the_cave_has_its_pools() {
     let (world, _) = build(Map::Cave);

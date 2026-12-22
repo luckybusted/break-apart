@@ -3,7 +3,8 @@
 //! with a drawbridge lies in front of it, and two barrels of oil stand in
 //! the hall.
 //!
-//! All the wood is connected, and it stands on the stone foundation, which
+//! All the wood is connected (no door or window cuts a tower or the keep off
+//! completely; the tests check this), and it stands on the stone foundation, which
 //! is part of the ground. So the fortress stays up until pieces get shot
 //! off or burned away (see bodies.rs).
 //!
@@ -11,7 +12,7 @@
 
 use macroquad::prelude::Vec2;
 
-use super::{fill, fill_pool, floor_below};
+use super::{dynamite, fill, fill_pool, floor_below};
 use crate::material::Material::{Earth, Empty, Grass, Oil, Stone, Water, Wood};
 use crate::noise::{hash, noise};
 use crate::world::World;
@@ -73,6 +74,11 @@ pub fn build(world: &mut World) -> Vec2 {
     build_tower(world, RIGHT - TOWER_WIDTH + 1, false);
     build_hall(world);
     build_keep(world);
+
+    // Dynamite in the hall, in the right tower and in the keep.
+    dynamite(world, 660, FLOOR - 20);
+    dynamite(world, RIGHT - 40, FLOOR - 20);
+    dynamite(world, KEEP_LEFT + 44, HALL_ROOF - 30);
 
     floor_below(world, SPAWN_X, 0)
 }
@@ -139,6 +145,11 @@ fn build_moat(world: &mut World) {
 /// floors with a hole each (to fly up through), a roof with battlements,
 /// windows, and doors. `outer_is_left` says which side faces outward;
 /// the left tower's outer wall has the gate.
+///
+/// Something must hold the top of the tower: the outer wall in the right
+/// tower, and the inner wall in the left one, where the gate cuts the outer
+/// one. So the left tower has no door to the hall's roof (fly up from
+/// outside, or make a hole).
 fn build_tower(world: &mut World, left: i32, outer_is_left: bool) {
     let right = left + TOWER_WIDTH - 1;
     // Walls, from the roof down to the plinth.
@@ -186,18 +197,25 @@ fn build_tower(world: &mut World, left: i32, outer_is_left: bool) {
     } else {
         (right - WALL + 1, left)
     };
-    // Windows in the outer wall, one per storey.
+    // Windows in the outer wall, one per storey. They only go halfway
+    // through the wall, so they don't cut it into pieces.
+    let window_x = if outer_is_left {
+        outer_wall
+    } else {
+        outer_wall + WALL / 2
+    };
     for window_y in [440, 385, 330, 275] {
         fill(
             world,
-            (outer_wall, window_y),
-            (outer_wall + WALL - 1, window_y + 11),
+            (window_x, window_y),
+            (window_x + WALL / 2 - 1, window_y + 11),
             Empty,
         );
     }
-    // The gate and a door onto the gallery (left tower only), and doors into
-    // the hall on the ground floor and onto the hall's roof.
-    let mut door_bottoms = vec![FLOOR - 1, HALL_ROOF - 1];
+    // A door into the hall on the ground floor. The left tower also has the
+    // gate and a door onto the gallery, the right one a door onto the
+    // hall's roof.
+    let mut door_bottoms = vec![FLOOR - 1];
     if outer_is_left {
         fill(
             world,
@@ -206,6 +224,8 @@ fn build_tower(world: &mut World, left: i32, outer_is_left: bool) {
             Empty,
         );
         door_bottoms.push(GALLERY - 1);
+    } else {
+        door_bottoms.push(HALL_ROOF - 1);
     }
     for door_bottom in door_bottoms {
         fill(
@@ -255,7 +275,7 @@ fn barrel(world: &mut World, left: i32, bottom: i32) {
 }
 
 /// The keep: a small tower standing on the hall's roof, with a door on
-/// each side and battlements on its roof.
+/// the right and battlements on its roof. (The left wall holds it up.)
 fn build_keep(world: &mut World) {
     let bottom = HALL_ROOF - 1;
     fill(
@@ -277,14 +297,12 @@ fn build_keep(world: &mut World) {
         Wood,
     );
     battlements(world, KEEP_LEFT, KEEP_RIGHT, KEEP_TOP);
-    for wall_x in [KEEP_LEFT, KEEP_RIGHT - WALL + 1] {
-        fill(
-            world,
-            (wall_x, bottom - 21),
-            (wall_x + WALL - 1, bottom),
-            Empty,
-        );
-    }
+    fill(
+        world,
+        (KEEP_RIGHT - WALL + 1, bottom - 21),
+        (KEEP_RIGHT, bottom),
+        Empty,
+    );
 }
 
 /// A row of battlements (blocks with gaps) standing on a roof whose top is

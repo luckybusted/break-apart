@@ -1,10 +1,12 @@
 //! Liquids: flowing, splashing, waves and (simplified) pressure.
 
+use macroquad::prelude::vec2;
 use macroquad::rand::gen_range;
 
 use super::World;
 use crate::chunk::CellRect;
 use crate::material::Material;
+use crate::sound::Sound;
 
 /// The most water can slide sideways in one step.
 /// Higher = water levels out faster.
@@ -12,6 +14,9 @@ const WATER_SPREAD: i32 = 8;
 
 /// Water that lands faster than this (in cells per step) splashes.
 const SPLASH_SPEED: f32 = 2.0;
+
+/// How loud one splashing cell is.
+const SPLASH_LOUDNESS: f32 = 0.05;
 
 /// The chance that a hard-landing drop bounces up instead of spreading.
 const SPLASH_BOUNCE_CHANCE: f32 = 0.25;
@@ -78,6 +83,8 @@ impl World {
         self.blocked(x, y);
         let landed = self.cells[index].velocity == 0.0;
         if landed && impact >= SPLASH_SPEED {
+            self.noises
+                .add(Sound::Splash, vec2(x as f32, y as f32), SPLASH_LOUDNESS);
             let room_above = self.is_open_for(liquid, x, y - 1);
             if room_above && gen_range(0.0, 1.0) < SPLASH_BOUNCE_CHANCE {
                 self.cells[index].velocity = -impact * SPLASH_BOUNCE;

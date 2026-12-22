@@ -5,7 +5,7 @@
 A 2D pixel-art physics game for macOS, written in Rust with
 [macroquad](https://macroquad.rs). Every pixel is a material that can fall,
 flow, burn or be destroyed. Explore a cave or a wooden fortress as a miner with
-a jetpack, shoot and burn everything apart, or build your own world in the
+a jetpack, shoot, burn and blow everything apart, or build your own world in the
 sandbox and play in it.
 
 See the [Roadmap](#roadmap) for what's done and what's next.
@@ -60,8 +60,8 @@ always goes one step back. Everything stands still while a menu is open.
 
 | Map             | What's there                                                    |
 | --------------- | --------------------------------------------------------------- |
-| Cave            | Dark rock with chambers and tunnels: a lake with a wooden walkway, a pool of water, a pool of oil, a sandy floor, old wooden supports, and sand hidden in the ceilings (shoot the rock below it). |
-| Wooden fortress | Two towers, a hall with oil barrels and a keep, standing on a stone foundation among grassy hills under a blue sky. A water moat with a drawbridge lies in front. Shoot it apart or burn it down. |
+| Cave            | Dark rock with chambers and tunnels: a lake with a wooden walkway, a pool of water, a pool of oil, a sandy floor, old wooden supports, and sand hidden in the ceilings (shoot the rock below it). Miners left some dynamite behind. |
+| Wooden fortress | Two towers, a hall with oil barrels and a keep, standing on a stone foundation among grassy hills under a blue sky. A water moat with a drawbridge lies in front. Shoot it apart, burn it down, or light the dynamite inside. |
 
 The maps are built in code and are the same every time you load them.
 
@@ -73,8 +73,9 @@ The maps are built in code and are the same every time you load them.
 | `W` / `Space` / up arrow | Jump; in water or oil: swim up                  |
 | Right mouse button       | Fly (jetpack): hold to rise, let go to come down |
 | Left mouse button        | Shoot toward the crosshair                      |
-| `1` `2` `3`              | Choose a weapon                                 |
+| `1` to `4`               | Choose a weapon                                 |
 | Scroll wheel / trackpad  | Zoom in and out                                 |
+| `M`                      | Sound on or off (works everywhere)              |
 
 The camera follows the player, and the player faces where you aim.
 
@@ -88,6 +89,7 @@ you, and landing on one gives it a shove.
 | Gun          | Bullets that break what they hit. They dig deep into sand and earth, less into wood, and only chip stone (with sparks). Broken pieces fly off and land as rubble. Bullets pass through water. |
 | Flamethrower | Sprays flames that set wood, oil and grass on fire. Water puts them out. |
 | Water hose   | Sprays water that lands as normal water. Puts out fires.        |
+| Grenade      | Flies in an arc, bounces, and explodes after a good second. |
 
 ## Sandbox controls
 
@@ -95,7 +97,7 @@ you, and landing on one gives it a shove.
 | ------------------------ | ----------------------------------------------- |
 | Left mouse button        | Paint the selected material                     |
 | Right mouse button       | Erase                                           |
-| `1` to `7`               | Select a material (in toolbar order)            |
+| `1` to `8`               | Select a material (in toolbar order)            |
 | `E`                      | Select the eraser                               |
 | Click a toolbar button   | Select that material (top-left corner)          |
 | `W` `A` `S` `D` / arrows | Move the camera                                 |
@@ -119,13 +121,14 @@ fire, press `P` and use the flamethrower.
 | Wood     | Stays where you paint it. Light: floats on water. Catches fire from flames next to it, but only on its surface: fire needs air, so it eats into wood from the outside, layer by layer. Burning wood glows, sends up flames and spreads the fire. Water puts it out. |
 | Earth    | Stays where you paint it, like stone, but is much softer: bullets dig into it easily. Doesn't burn. |
 | Grass    | A thin layer on top of earth. Catches fire easily; the fire runs along it and leaves the earth bare. |
+| Dynamite | Stays where you paint it. Explodes when it catches fire, is shot, or is hit by another explosion. The more there is in one piece, the bigger the explosion. |
 | Fire     | Flickers upward and burns out quickly, often leaving smoke. Sets wood, oil and grass next to it on fire. |
 | Smoke    | Rises and drifts, bubbles up through liquids, and fades away.     |
 | Steam    | Rises like smoke. When it fades, some of it turns back into water and rains down. |
 
 ## Breaking things apart
 
-Stone, wood, earth and grass stay exactly where you paint them, even floating in the sky.
+Stone, wood, earth, grass and dynamite stay exactly where you paint them, even floating in the sky.
 They only fall when a piece gets cut off, by shooting, erasing or burning:
 
 - A piece that is still connected to the floor, the left or right edge, or
@@ -141,6 +144,21 @@ them down). Wood floats on water and
 oil, stone sinks. Falling objects push water and sand out of the way. Very
 small pieces fly off as chips instead. Only cut-off pieces fall: a heavy
 overhang held by one thin connection still holds (there's no stress yet).
+
+## Explosions
+
+Grenades and dynamite blow a hole into everything around them: a big one into
+sand and earth, a smaller one into wood, and only a small one into stone. A
+stone wall protects what's behind it. Explosions also set wood, oil and grass
+on fire, fling water away, set off other dynamite (one pack after another),
+and push loose objects and the player. They don't hurt the player.
+
+## Sound
+
+Shots, hits, explosions, splashes, burning fires and falling pieces can all be
+heard, quieter when they're further away and from the side they're on. There
+are no sound files: the game makes all its sounds itself when it starts. `M`
+turns the sound off and on.
 
 ## Chunk debug view
 
@@ -182,8 +200,11 @@ cargo test save_map_pictures -- --ignored
 | `src/sandbox.rs`  | Sandbox mode: material picker and painting                   |
 | `src/player.rs`   | The player: running, jumping, flying, swimming, collision with the world, weight |
 | `src/figure.rs`   | What the player looks like: pixel art, poses, held weapons   |
-| `src/weapons.rs`  | The three weapons                                            |
-| `src/particles.rs` | Bullets, flames, water drops, chips and sparks flying freely |
+| `src/weapons.rs`  | The four weapons                                             |
+| `src/explosions.rs` | Explosions: what they destroy, light and fling away        |
+| `src/sound/mod.rs` | Which sounds there are, and playing them (kira)             |
+| `src/sound/synth.rs` | Makes the sounds from tones and noise                     |
+| `src/particles.rs` | Bullets, flames, water drops, grenades, chips and sparks flying freely |
 | `src/bodies.rs`   | Loose objects: cut-off pieces that fall and tumble (rapier2d physics) |
 | `src/world/mod.rs`     | The cell grid, chunk waking and moving cells around      |
 | `src/world/falling.rs` | Gravity: falling and flying up (splashes)                |
@@ -207,6 +228,7 @@ cargo test save_map_pictures -- --ignored
 - [x] Step 4: player and camera following, shooting that destroys pixels
 - [x] Step 5: rigid bodies made of pixels that break apart (rapier2d)
 - [x] Step 6: main menu, map picker, and two maps (cave, wooden fortress)
+- [x] Explosions (grenades, dynamite) and sound
 - [ ] Step 7: sandbox tools (brush size, spawn objects, pause/step, save/load)
 
 ## Credits

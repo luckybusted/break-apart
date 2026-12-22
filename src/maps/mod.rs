@@ -113,6 +113,50 @@ fn fill_pool(
     filled
 }
 
+/// A pack of dynamite, 12 wide and 10 high, standing on the floor below
+/// (left, y). On uneven ground it fills the gaps below it.
+fn dynamite(world: &mut World, left: i32, y: i32) {
+    let bottom = floor_below(world, left + 6, y).y as i32 - 1;
+    for dx in 0..12 {
+        let mut row = bottom - 9;
+        while row <= bottom || world.get(left + dx, row) == Some(Material::Empty) {
+            if world.get(left + dx, row) == Some(Material::Empty) {
+                let shade = pattern::dynamite(dx, row - bottom + 9);
+                world.set_shaded(left + dx, row, Material::Dynamite, shade);
+            }
+            row += 1;
+        }
+    }
+}
+
+/// The cells of everything that holds together but isn't connected to an
+/// edge of the world, so that nothing holds it up.
+fn hanging_cells(world: &World) -> Vec<(i32, i32)> {
+    let (width, height) = (world.width as i32, world.height as i32);
+    let is_structure = |x, y| world.get(x, y).is_some_and(|m| m.is_structure());
+    let mut held = vec![false; world.width * world.height];
+    // Start at the edges and visit everything connected to them.
+    let mut to_visit: Vec<(i32, i32)> = Vec::new();
+    to_visit.extend((0..width).flat_map(|x| [(x, 0), (x, height - 1)]));
+    to_visit.extend((0..height).flat_map(|y| [(0, y), (width - 1, y)]));
+    while let Some((x, y)) = to_visit.pop() {
+        if !is_structure(x, y) || held[(y * width + x) as usize] {
+            continue;
+        }
+        held[(y * width + x) as usize] = true;
+        // Touching at a corner is enough, as in bodies.rs.
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                to_visit.push((x + dx, y + dy));
+            }
+        }
+    }
+    (0..height)
+        .flat_map(|y| (0..width).map(move |x| (x, y)))
+        .filter(|&(x, y)| is_structure(x, y) && !held[(y * width + x) as usize])
+        .collect()
+}
+
 /// Where a player standing at column x lands when dropped from row y: the
 /// middle of their feet, on top of the first non-empty cell below.
 fn floor_below(world: &World, x: i32, y: i32) -> Vec2 {

@@ -10,7 +10,8 @@ sandbox mode where you paint materials and destroy things.
 - **Language/framework:** Rust + macroquad (window, input, drawing). No Unity, no C++.
   - Reasons: everything is text files and `cargo run` builds it, fast native code on
     Apple Silicon, and the compiler catches mistakes early.
-  - Later: `rapier2d` for rigid-body physics.
+  - `rapier2d` for rigid-body physics, `kira` for sound (macroquad's own audio
+    plays sounds 0.1 to 0.2 seconds late).
 - **The developer is new to Rust (and to C#/C++).** They are comfortable with TypeScript.
   Explain Rust concepts briefly when they come up, and keep the code simple and readable.
 - **Target:** macOS (Apple Silicon).
@@ -31,7 +32,8 @@ sandbox mode where you paint materials and destroy things.
      Only flammable cells touching air (empty or gas) catch fire, so wood burns
      from the outside in and water can always reach the burning part.
    - Earth: static like stone but soft (hardness 2). Grass: thin, static, burns
-     straight to flames and leaves the earth bare. All materials that hold
+     straight to flames and leaves the earth bare. Dynamite: static, see
+     Explosions. All materials that hold
      together are listed in `Material::STRUCTURE`.
    - Gases (smoke, steam, and flames, which count as gas) rise and pass through
      liquids; falling things pass through them. Fire, embers, smoke and steam
@@ -65,15 +67,19 @@ sandbox mode where you paint materials and destroy things.
    moves into is pushed into cells they left (if under the surface) or onto
    the surface beside them. Lift comes from the liquid level beside the
    player, like loose objects. Standing on a loose object pushes it down
-   through `body_hits` (weight per step, plus a push on landing). Weapons (`src/weapons.rs`): gun, flamethrower, water hose, keys 1-3.
+   through `body_hits` (weight per step, plus a push on landing). Weapons (`src/weapons.rs`): gun, flamethrower, water hose,
+   grenade, keys 1-4.
    **Particles** (`src/particles.rs`) fly freely (bullets, flames, drops, chips,
    sparks) and only change the grid when they hit something. Bullets break cells
    and lose power by material hardness (sand 1, wood 3, stone 6).
+   Chips become rubble only on static ground; anywhere else they bounce off or
+   vanish. (Stuck in the air, they'd hold up falling pieces.)
 5. **Loose objects** (`src/bodies.rs`, rapier2d): structure (stone, wood, ember)
    stays put while connected to a world edge (floor, sides, top). When structure
    cells are destroyed, the world records them; a flood fill around each cut
    finds the pieces. Unconnected pieces become rigid bodies; if no piece is
-   connected, the biggest stays. A body keeps its cells on its own little grid;
+   connected, the biggest stays. That's decided for all cuts of a step that
+   share pieces together, because an explosion makes many cuts at once. A body keeps its cells on its own little grid;
    each step its cells are lifted out of the grid, rapier moves it, and they are
    written back rotated (cells carry a `body` id). Lost cells → the body is
    rebuilt and splits into connected pieces. Physics shapes are greedy
@@ -101,8 +107,9 @@ sandbox mode where you paint materials and destroy things.
    same for the same position. `Map::build` returns the spawn point and clears
    `removed_structure`, so building isn't treated as cuts. Pools are filled
    with `fill_pool` (all connected empty space below a level), so they're at
-   rest. Every wood structure must touch stone that reaches a world edge,
-   or it isn't held. `cargo test save_map_pictures -- --ignored` writes
+   rest. Everything that holds together must be connected to a world edge, or it
+   hangs in the air (a test checks this): a door or window mustn't cut a
+   tower off completely. `cargo test save_map_pictures -- --ignored` writes
    PNGs of the maps into `target/`.
 7. **Backgrounds** (`src/background/`): empty cells are drawn
    transparent (smoke/steam fade by alpha). Behind the world is a plain color
@@ -112,7 +119,19 @@ sandbox mode where you paint materials and destroy things.
    `speed` (parallax: 1 = moves with the world, 0 = stands still) and is
    clipped to the world. Pictures that don't repeat must be `covering_size`.
    `as_pixels` (tests only) puts the same layers into the map pictures.
-8. **Later:** heat/temperature, explosions.
+8. **Explosions** (`src/explosions.rs`): `World::fuses` holds explosions about
+   to happen (from grenades and `World::detonate`, which turns connected
+   dynamite into flames; more dynamite = bigger radius). Each sends out rays
+   that lose power per cell by hardness; first all rays are followed, then the
+   cells change. Finished ones go into `World::blasts`, and `main.rs` lets them
+   push bodies and the player and shake the camera.
+9. **Sound** (`src/sound/`): the simulation only calls
+   `world.noises.add(Sound, position, strength)`; noises of one kind add up
+   to one. `Speaker` (in `main.rs`) plays them by distance and side.
+   Ongoing sounds (fire, jetpack...) must be added every step. `synth.rs`
+   makes all waves in code at startup. No sound output = silent game.
+   A new sound needs: the enum, `ALL`, `volume`, and its wave in `synth.rs`.
+10. **Later:** heat/temperature.
 
 ## Roadmap
 - [x] **Step 1:** window + pixel grid, material picker (sand, water, stone, eraser),
@@ -122,6 +141,7 @@ sandbox mode where you paint materials and destroy things.
 - [x] Step 4: player + camera, shooting that destroys pixels.
 - [x] Step 5: rigid bodies made of pixels that break apart (rapier2d).
 - [x] Step 6: main menu, map picker and two maps.
+- [x] Explosions and sound.
 - [ ] Step 7: sandbox tools (brush size, spawn objects, pause/step, save/load).
 
 ## To do
@@ -135,6 +155,8 @@ sandbox mode where you paint materials and destroy things.
       sinks in oil, presses loose objects down.
 - [ ] The test `standing_on_a_floating_plank_pushes_it_down` fails about 1 run
       in 10 (chance in the water simulation; maybe the bobbing above).
+      Only together with the other tests (they share the random numbers).
+      `burning_oil_burns_up` failed once in 200 runs, too.
 - [ ] The player doesn't ride along on a moving loose object (a drifting
       plank moves away under their feet).
 - [x] **Graphics: retro pixel-art look.** Decided: everything drawn in code

@@ -10,7 +10,7 @@ use crate::world::World;
 const BRUSH_RADIUS: i32 = 4;
 
 /// Picker buttons in the top-left corner (screen coordinates).
-const BUTTON_WIDTH: f32 = 106.0;
+const BUTTON_WIDTH: f32 = 120.0;
 const BUTTON_HEIGHT: f32 = 30.0;
 const BUTTON_GAP: f32 = 6.0;
 pub const TOOLBAR_MARGIN: f32 = 10.0;
@@ -24,6 +24,7 @@ const PICKER_KEYS: [(KeyCode, &str); Material::PICKER.len()] = [
     (KeyCode::Key5, "5"),
     (KeyCode::Key6, "6"),
     (KeyCode::Key7, "7"),
+    (KeyCode::Key8, "8"),
     (KeyCode::E, "E"),
 ];
 

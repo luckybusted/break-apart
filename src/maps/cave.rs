@@ -11,7 +11,7 @@
 
 use macroquad::prelude::{Vec2, vec2};
 
-use super::{fill_pool, floor_below};
+use super::{dynamite, fill_pool, floor_below, hanging_cells};
 use crate::material::Material::{Empty, Oil, Sand, Stone, Water, Wood};
 use crate::noise::noise;
 use crate::pattern;
@@ -147,6 +147,15 @@ pub fn build(world: &mut World) -> Vec2 {
     support(world, 230, 165);
     support(world, 545, 172);
     support(world, 340, 462);
+
+    // Digging can leave crumbs of rock hanging in the air: remove them.
+    for (x, y) in hanging_cells(world) {
+        world.set(x, y, Empty);
+    }
+
+    // Dynamite left behind by the miners.
+    dynamite(world, C.x + 30, C.y);
+    dynamite(world, 290, 455);
 
     floor_below(world, A.x, A.y)
 }

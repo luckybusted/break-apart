@@ -115,6 +115,10 @@ const WATER_HOSE: [&str; 3] = [
     "..cCCc.", //
     "tdaCCgG", "..dcc..",
 ];
+const GRENADE: [&str; 3] = [
+    "...g...", //
+    "tdaNn..", "...nn..",
+];
 /// The point in the weapon pictures (column, row) that sits on the shoulder.
 /// It's the middle of a pixel: on an edge between two, tiny rounding errors
 /// would decide which one is drawn.
@@ -148,7 +152,7 @@ fn color(letter: u8) -> [u8; 3] {
         b'l' => [76, 82, 124],
         b'r' => [84, 50, 40],
         b'B' => [138, 88, 54],
-        // Hands, and weapons: metal, flamethrower, water hose
+        // Hands, and weapons: metal, flamethrower, water hose, grenade
         b'a' => [240, 198, 156],
         b'g' => [104, 108, 128],
         b'G' => [190, 196, 210],
@@ -157,6 +161,8 @@ fn color(letter: u8) -> [u8; 3] {
         b'R' => [176, 44, 44],
         b'c' => [40, 92, 178],
         b'C' => [88, 158, 240],
+        b'n' => [62, 98, 58],
+        b'N' => [118, 160, 84],
         _ => panic!("no color for {:?}", letter as char),
     }
 }
@@ -196,6 +202,7 @@ fn add_weapon(pixels: &mut Vec<(i32, i32, [u8; 3])>, look: &Look) {
         Weapon::Gun => &GUN,
         Weapon::Flamethrower => &FLAMETHROWER,
         Weapon::WaterHose => &WATER_HOSE,
+        Weapon::Grenade => &GRENADE,
     };
     let reach = 8;
     let shoulder_row = SHOULDER_HEIGHT as i32;
@@ -283,12 +290,12 @@ mod tests {
         use macroquad::prelude::{Color, Image};
         const CELL: i32 = 22;
         let background = Color::from_rgba(120, 165, 225, 255);
-        let mut image = Image::gen_image_color(8 * CELL as u16, 4 * CELL as u16, background);
+        let mut image = Image::gen_image_color(8 * CELL as u16, 5 * CELL as u16, background);
         // Upside down, because `export_png` saves the rows bottom-up.
         let mut draw = |column: i32, row: i32, look: &Look| {
             for (x, y, [r, g, b]) in pixels(look) {
                 let px = column * CELL + CELL / 2 + x;
-                let py = (3 - row) * CELL + 4 + y;
+                let py = (4 - row) * CELL + 4 + y;
                 image.set_pixel(px as u32, py as u32, Color::from_rgba(r, g, b, 255));
             }
         };

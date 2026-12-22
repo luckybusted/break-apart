@@ -6,6 +6,7 @@ use macroquad::rand::gen_range;
 use crate::chunk::{CHUNK_SIZE, CellRect, Chunk};
 use crate::material::Material;
 use crate::pattern;
+use crate::sound::Noises;
 
 // The simulation rules, one file per topic (in the world/ folder).
 mod falling;
@@ -106,6 +107,13 @@ pub struct World {
     /// Bullets that hit loose objects since bodies.rs last looked: which
     /// object, where, and how hard (so it can push the object).
     pub body_hits: Vec<BodyHit>,
+    /// Explosions about to happen (see explosions.rs).
+    pub fuses: Vec<Fuse>,
+    /// Explosions that just happened. main.rs lets them push loose objects
+    /// and the player, and shakes the camera.
+    pub blasts: Vec<Blast>,
+    /// What made a noise since the last time main.rs listened.
+    pub noises: Noises,
     /// The cells the player takes up, if there is a player. Liquids can't
     /// flow into them (the player pushes liquid aside, see player.rs).
     player_area: Option<CellRect>,
@@ -118,6 +126,19 @@ pub struct BodyHit {
     pub body: u32,
     pub point: Vec2,
     pub impulse: Vec2,
+}
+
+/// An explosion: its middle, and how far it reaches through air (in cells).
+#[derive(Clone, Copy, Debug)]
+pub struct Blast {
+    pub pos: Vec2,
+    pub radius: f32,
+}
+
+/// An explosion that happens in this many steps.
+pub struct Fuse {
+    pub blast: Blast,
+    pub steps: u32,
 }
 
 impl World {
@@ -140,6 +161,9 @@ impl World {
             solid_versions: vec![0; chunks_x * chunks_y],
             removed_structure: Vec::new(),
             body_hits: Vec::new(),
+            fuses: Vec::new(),
+            blasts: Vec::new(),
+            noises: Noises::default(),
             player_area: None,
         }
     }
@@ -319,6 +343,9 @@ impl World {
         self.cells.fill(Cell::EMPTY);
         self.removed_structure.clear();
         self.body_hits.clear();
+        self.fuses.clear();
+        self.blasts.clear();
+        self.noises.clear();
         self.player_area = None;
         for version in &mut self.solid_versions {
             *version += 1;
@@ -444,7 +471,8 @@ impl World {
             | Material::Stone
             | Material::Wood
             | Material::Earth
-            | Material::Grass => {}
+            | Material::Grass
+            | Material::Dynamite => {}
         }
     }
 
