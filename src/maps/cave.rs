@@ -11,9 +11,10 @@
 
 use macroquad::prelude::{Vec2, vec2};
 
-use super::{dynamite, fill_pool, floor_below, hanging_cells};
+use super::{fill_pool, floor_below, hanging_cells, put_objects};
 use crate::material::Material::{Empty, Oil, Sand, Stone, Water, Wood};
 use crate::noise::noise;
+use crate::objects::Object;
 use crate::pattern;
 use crate::world::World;
 
@@ -153,9 +154,13 @@ pub fn build(world: &mut World) -> Vec2 {
         world.set(x, y, Empty);
     }
 
-    // Dynamite left behind by the miners.
-    dynamite(world, C.x + 30, C.y);
-    dynamite(world, 290, 455);
+    // Things the miners left behind.
+    put_objects(world, &[Object::Box], A.x + 35, A.y);
+    put_objects(world, &[Object::Tnt], C.x + 30, C.y);
+    put_objects(world, &[Object::Barrel], C.x - 20, C.y);
+    put_objects(world, &[Object::Tnt], 290, 455);
+    put_objects(world, &[Object::Box], E.x - 30, E.y);
+    put_objects(world, &[Object::Barrel], E.x + 20, E.y);
 
     floor_below(world, A.x, A.y)
 }

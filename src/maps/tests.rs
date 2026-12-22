@@ -65,15 +65,17 @@ fn the_player_starts_in_free_space_on_the_ground() {
 fn maps_are_at_rest_when_loaded() {
     for map in Map::ALL {
         let (mut world, _) = build(map);
-        let before = materials(&world);
+        let objects = world.new_objects.len();
         let mut bodies = Bodies::new(&world);
         let mut particles = Particles::new();
+        bodies.update(&mut world, &mut particles); // the objects appear
+        let before = materials(&world);
         for _ in 0..300 {
             particles.update(&mut world);
             world.update();
             bodies.update(&mut world, &mut particles);
         }
-        assert_eq!(bodies.len(), 0, "{map:?}: something came loose");
+        assert_eq!(bodies.len(), objects, "{map:?}: something came loose");
         let after = materials(&world);
         let changed = before.iter().zip(&after).filter(|(a, b)| a != b).count();
         assert!(changed < 100, "{map:?}: {changed} cells changed");
@@ -128,6 +130,8 @@ fn save_map_pictures() {
     for map in Map::ALL {
         let (mut world, spawn) = build(map);
         let mut image = Image::gen_image_color(WIDTH as u16, HEIGHT as u16, BLACK);
+        // So the objects appear.
+        Bodies::new(&world).update(&mut world, &mut Particles::new());
         world.draw_to_image(&mut image);
         let pixels = image.get_image_data_mut();
         // The background as it looks when the player has just started.

@@ -122,8 +122,8 @@ struct Body {
     surface: Option<f32>,
     /// How fast it moved before the last physics step.
     old_velocity: Vec2,
-    /// Made mostly of wood: it sounds different.
-    wooden: bool,
+    /// What it sounds like when it hits something.
+    hit_sound: Sound,
 }
 
 /// The rapier rectangles of the static ground in one chunk.
@@ -235,6 +235,7 @@ impl Bodies {
 
     /// One simulation step. Call it after `World::update`.
     pub fn update(&mut self, world: &mut World, particles: &mut Particles) {
+        self.add_new_objects(world, particles);
         self.apply_bullet_hits(world);
         let old_count = self.list.len();
         self.check_damage(world, particles);
@@ -257,6 +258,22 @@ impl Bodies {
         self.lift(world);
         self.physics.step();
         self.put_back(world);
+    }
+
+    /// Turns the objects that were just placed (`World::place_object`) into
+    /// loose objects.
+    fn add_new_objects(&mut self, world: &mut World, particles: &mut Particles) {
+        for (object, left, top) in std::mem::take(&mut world.new_objects) {
+            let cells = object
+                .cells()
+                .into_iter()
+                .map(|(x, y, shade)| {
+                    let cell = Cell::with_shade(object.material(), shade);
+                    (left + x, top + y, cell)
+                })
+                .collect();
+            self.spawn_piece(cells, Pose::IDENTITY, Motion::STILL, particles);
+        }
     }
 
     /// Explosions push the objects around them away, and make them spin.
@@ -400,10 +417,18 @@ impl Bodies {
             sum += cell_center(gx, gy);
         }
         let center = sum / cells.len() as f32;
-        let wood_cells = cells
-            .iter()
-            .filter(|c| matches!(c.2.material, Material::Wood | Material::Ember))
-            .count();
+        // It sounds like what most of it is made of.
+        let is_mostly = |materials: &[Material]| {
+            let matching = |c: &&(i32, i32, Cell)| materials.contains(&c.2.material);
+            cells.iter().filter(matching).count() * 2 > cells.len()
+        };
+        let hit_sound = if is_mostly(&[Material::Wood, Material::Ember]) {
+            Sound::Knock
+        } else if is_mostly(&[Material::Metal]) {
+            Sound::Clang
+        } else {
+            Sound::Thud
+        };
 
         let world_center = to_world(center + vec2(min_x as f32, min_y as f32));
         let velocity = motion.velocity_at(world_center);
@@ -452,7 +477,7 @@ impl Bodies {
             vacated: Vec::new(),
             surface: None,
             old_velocity: velocity,
-            wooden: wood_cells * 2 > cells.len(),
+            hit_sound,
         });
     }
 
@@ -658,14 +683,9 @@ impl Bodies {
             // Did it hit something?
             let change = (from_rapier(rigid_body.linvel()) - body.old_velocity).length();
             if change > MIN_HIT_SPEED {
-                let sound = if body.wooden {
-                    Sound::Knock
-                } else {
-                    Sound::Thud
-                };
                 let loudness = hit_loudness(change, rigid_body.mass());
                 let pos = from_rapier(rigid_body.translation());
-                world.noises.add(sound, pos, loudness);
+                world.noises.add(body.hit_sound, pos, loudness);
             }
             let displaced = stamp(body, &pose, world);
             let (Some(left), Some(right)) = (

@@ -26,7 +26,9 @@ pub enum Material {
     /// Grows on top of earth. Burns off quickly and leaves the earth bare.
     Grass,
     /// Explodes when it burns, is shot, or is hit by another explosion.
-    Dynamite,
+    Tnt,
+    /// Can't be broken or burned. Barrels are made of it.
+    Metal,
     /// A flame: rises, flickers, and burns out quickly.
     Fire,
     /// Burning wood: stays in place, burns for a long time, sends up flames.
@@ -40,8 +42,9 @@ impl Material {
     /// The entries of the material picker, in order (the keys
     /// are in sandbox.rs).
     /// Painting with `Empty` is the eraser. Fire, smoke and steam aren't
-    /// here: they come from playing (flamethrower, burning things).
-    pub const PICKER: [Material; 9] = [
+    /// here: they come from playing (flamethrower, burning things). TNT and
+    /// metal come as whole objects (see objects.rs).
+    pub const PICKER: [Material; 8] = [
         Material::Sand,
         Material::Water,
         Material::Oil,
@@ -49,20 +52,20 @@ impl Material {
         Material::Wood,
         Material::Earth,
         Material::Grass,
-        Material::Dynamite,
         Material::Empty,
     ];
 
     /// The materials that hold together as one structure. A piece of
     /// structure that gets cut off from everything falls as a loose object.
     /// (Sand is solid too, but it's loose grains.)
-    pub const STRUCTURE: [Material; 6] = [
+    pub const STRUCTURE: [Material; 7] = [
         Material::Stone,
         Material::Wood,
         Material::Ember,
         Material::Earth,
         Material::Grass,
-        Material::Dynamite,
+        Material::Tnt,
+        Material::Metal,
     ];
 
     /// The name shown in the picker.
@@ -76,7 +79,8 @@ impl Material {
             Material::Wood => "Wood",
             Material::Earth => "Earth",
             Material::Grass => "Grass",
-            Material::Dynamite => "Dynamite",
+            Material::Tnt => "TNT",
+            Material::Metal => "Metal",
             Material::Fire => "Fire",
             Material::Ember => "Burning wood",
             Material::Smoke => "Smoke",
@@ -148,13 +152,21 @@ impl Material {
                 [120, 176, 62],
                 [176, 214, 92],
             ],
-            Material::Dynamite => [
+            Material::Tnt => [
                 [60, 24, 30],
                 [110, 30, 34],
                 [160, 40, 40],
                 [204, 58, 48],
                 [232, 104, 72],
                 [246, 222, 176],
+            ],
+            Material::Metal => [
+                [30, 38, 52],
+                [52, 66, 84],
+                [78, 98, 116],
+                [108, 132, 148],
+                [150, 174, 184],
+                [206, 222, 224],
             ],
             Material::Fire => [
                 [140, 30, 30],
@@ -227,7 +239,8 @@ impl Material {
             | Material::Ember
             | Material::Earth
             | Material::Grass
-            | Material::Dynamite => 100,
+            | Material::Tnt
+            | Material::Metal => 100,
         }
     }
 
@@ -255,7 +268,9 @@ impl Material {
             Material::Ember => 0.45,
             Material::Earth => 1.6,
             Material::Grass => 0.8,
-            Material::Dynamite => 1.3,
+            Material::Tnt => 1.3,
+            // Metal itself is much heavier, but barrels are empty inside.
+            Material::Metal => 0.4,
             Material::Water => 1.0,
             Material::Oil => 0.8,
             _ => 0.0,
@@ -271,12 +286,17 @@ impl Material {
     /// its power for every cell it breaks. 0 for things that aren't solid.
     pub fn hardness(self) -> f32 {
         match self {
-            Material::Sand | Material::Grass | Material::Dynamite => 1.0,
+            Material::Sand | Material::Grass | Material::Tnt => 1.0,
             Material::Ember | Material::Earth => 2.0,
             Material::Wood => 3.0,
             Material::Stone => 6.0,
             _ => 0.0,
         }
+    }
+
+    /// Bullets and explosions can break it. (The eraser removes anything.)
+    pub fn is_breakable(self) -> bool {
+        self != Material::Metal
     }
 
     /// Things that can be pushed aside: empty space, liquids and gases.
@@ -311,7 +331,7 @@ impl Material {
             Material::Wood => 0.03,
             Material::Oil => 0.3,
             Material::Grass => 0.15,
-            Material::Dynamite => 0.3,
+            Material::Tnt => 0.3,
             _ => 0.0,
         }
     }

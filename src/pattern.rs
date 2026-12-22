@@ -33,10 +33,10 @@ pub fn shade_at(material: Material, x: i32, y: i32) -> u8 {
         Material::Earth => earth(x, y),
         Material::Grass => grass(x, y),
         Material::Sand => sand(x, y),
-        Material::Dynamite => dynamite(x, y),
         Material::Water => dashes(x, y, 11),
         Material::Oil => dashes(x, y, 19),
-        // Fire, smoke and steam choose their color by how long they still
+        // TNT and metal get their shades from the objects' pictures
+        // (objects.rs). Fire, smoke and steam choose their color by how long they still
         // last (see world/look.rs); this just makes neighbors differ.
         _ => (hash(x, y, SPECKLE) * 5.99) as u8,
     }
@@ -183,14 +183,6 @@ fn grass(x: i32, y: i32) -> u8 {
     let column = hash(x, 0, TUFT);
     let speckle = hash(x, y, TUFT);
     1 + (column * 2.0 + speckle * 1.2) as u8
-}
-
-/// Dynamite: red sticks side by side, with a strip of paper around them.
-pub fn dynamite(x: i32, y: i32) -> u8 {
-    if (4..=5).contains(&y.rem_euclid(10)) {
-        return 5; // the paper
-    }
-    [4, 3, 2, 1][x.rem_euclid(4) as usize]
 }
 
 /// Whether a blade of grass sticks out above the grass in column x. It's

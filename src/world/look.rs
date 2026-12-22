@@ -24,6 +24,8 @@ impl World {
                 return [0, 0, 0, 0];
             }
             Material::Fire => fire_shade(cell),
+            // Shown exactly as in the objects' pictures.
+            Material::Tnt | Material::Metal => cell.shade,
             // Burning wood glows, but its grain still shows.
             Material::Ember => {
                 let glow = ((cell.life / 6) % 3) as i8 - 1; // -1, 0 or 1
@@ -44,11 +46,7 @@ impl World {
             Material::Sand => cell.shade,
             // Solid things are lit from above: a light edge where there's
             // air above, a dark one where there's air below.
-            Material::Stone
-            | Material::Wood
-            | Material::Earth
-            | Material::Grass
-            | Material::Dynamite => {
+            Material::Stone | Material::Wood | Material::Earth | Material::Grass => {
                 if self.is_open(x, y - 1) {
                     shift(cell.shade, 2)
                 } else if self.is_open(x, y + 1) {

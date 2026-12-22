@@ -367,6 +367,14 @@ fn hit_by_bullet(
             });
         }
         // The cell it hits always breaks; the 4 around it may.
+        if !material.is_breakable() {
+            world.noises.add(Sound::Clang, p.pos, 0.5);
+            for _ in 0..3 {
+                let vel = -p.vel * 0.2 + vec2(gen_range(-1.5, 1.5), gen_range(-1.5, 1.5));
+                spawned.push(Particle::new(p.pos - p.vel * 0.2, vel, Kind::Spark));
+            }
+            return Some(Fate::Gone);
+        }
         let sound = match material {
             Material::Stone => Sound::HitStone,
             Material::Wood | Material::Ember => Sound::HitWood,
@@ -394,10 +402,10 @@ fn hit_by_bullet(
 /// Breaks the solid cell at (x, y): it disappears, sometimes flying off as
 /// a chip (back toward the shooter, roughly). Stone also throws sparks.
 fn break_cell(bullet: &Particle, world: &mut World, x: i32, y: i32, spawned: &mut Vec<Particle>) {
-    let Some(material) = world.get(x, y).filter(|m| m.is_solid()) else {
+    let Some(material) = world.get(x, y).filter(|m| m.is_solid() && m.is_breakable()) else {
         return;
     };
-    if material == Material::Dynamite {
+    if material == Material::Tnt {
         world.detonate(x, y);
         return;
     }
@@ -480,6 +488,9 @@ fn hit_by_chip(
     }
     if !world.is_open(px, py) {
         return Some(Fate::Gone); // no room to land
+    }
+    if matches!(chip, Material::Tnt | Material::Metal) {
+        return Some(Fate::Gone); // these only exist as whole objects
     }
     // A chip becomes rubble only where it can lie: on ground that stays put.
     // (Sand falls by itself.) Stuck to a ceiling it would hang in the air,

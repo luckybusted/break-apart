@@ -38,9 +38,11 @@ pub enum Sound {
     HitWood,
     /// A piece breaks off.
     Crack,
-    /// Something heavy, or something wooden, lands.
+    /// Something heavy lands, or something wooden.
     Thud,
     Knock,
+    /// Something hits metal, or metal lands.
+    Clang,
     Splash,
     /// The player lands on their feet.
     Land,
@@ -52,7 +54,7 @@ pub enum Sound {
 }
 
 impl Sound {
-    pub const ALL: [Sound; 16] = [
+    pub const ALL: [Sound; 17] = [
         Sound::Shot,
         Sound::Explosion,
         Sound::Throw,
@@ -63,6 +65,7 @@ impl Sound {
         Sound::Crack,
         Sound::Thud,
         Sound::Knock,
+        Sound::Clang,
         Sound::Splash,
         Sound::Land,
         Sound::Fire,
@@ -84,7 +87,7 @@ impl Sound {
         match self {
             Sound::Explosion => 1.0,
             Sound::Crack | Sound::Thud => 0.7,
-            Sound::Knock | Sound::Splash => 0.55,
+            Sound::Knock | Sound::Clang | Sound::Splash => 0.55,
             Sound::Shot | Sound::Fire => 0.4,
             Sound::HitStone | Sound::HitSoft | Sound::HitWood => 0.3,
             Sound::Land | Sound::Flamethrower => 0.3,

@@ -32,8 +32,9 @@ sandbox mode where you paint materials and destroy things.
      Only flammable cells touching air (empty or gas) catch fire, so wood burns
      from the outside in and water can always reach the burning part.
    - Earth: static like stone but soft (hardness 2). Grass: thin, static, burns
-     straight to flames and leaves the earth bare. Dynamite: static, see
-     Explosions. All materials that hold
+     straight to flames and leaves the earth bare. TNT and metal:
+     only as parts of objects (see Objects), not in the picker; metal can't
+     be broken (`is_breakable`). All materials that hold
      together are listed in `Material::STRUCTURE`.
    - Gases (smoke, steam, and flames, which count as gas) rise and pass through
      liquids; falling things pass through them. Fire, embers, smoke and steam
@@ -98,6 +99,7 @@ sandbox mode where you paint materials and destroy things.
    Sandbox; map picker; pause menu on Esc: Resume / Restart / Main menu).
    The main menu and map picker show the logo (`Logo` in `menu.rs`, built
    into the program from `assets/logo_1x.png`, scaled by whole pixels).
+   The Dock icon (`src/icon.rs`) comes from `assets/break-apart-icon-1024.png`.
    Until something is chosen, `mode` is `None` and `TITLE_MAP` is the scenery.
    `Mode` is `Sandbox` (building), `SandboxGame` (playing in the painted
    world; `P`, the Play button or the pause menu toggle it, see
@@ -120,8 +122,8 @@ sandbox mode where you paint materials and destroy things.
    clipped to the world. Pictures that don't repeat must be `covering_size`.
    `as_pixels` (tests only) puts the same layers into the map pictures.
 8. **Explosions** (`src/explosions.rs`): `World::fuses` holds explosions about
-   to happen (from grenades and `World::detonate`, which turns connected
-   dynamite into flames; more dynamite = bigger radius). Each sends out rays
+   to happen (from grenades and `World::detonate`, which turns a box of
+   TNT into flames; more TNT = bigger radius). Each sends out rays
    that lose power per cell by hardness; first all rays are followed, then the
    cells change. Finished ones go into `World::blasts`, and `main.rs` lets them
    push bodies and the player and shake the camera.
@@ -131,7 +133,14 @@ sandbox mode where you paint materials and destroy things.
    Ongoing sounds (fire, jetpack...) must be added every step. `synth.rs`
    makes all waves in code at startup. No sound output = silent game.
    A new sound needs: the enum, `ALL`, `volume`, and its wave in `synth.rs`.
-10. **Later:** heat/temperature.
+10. **Objects** (`src/objects.rs`): a library (box, TNT, barrel, plank,
+   block). Each is a picture (text, one digit = one shade) of one material;
+   the material decides how it behaves. `World::place_object` checks for room
+   and notes it down, and `Bodies::update` makes it a loose object. So after
+   `Map::build`, run `bodies.update` once. Maps use `put_objects` (stacks, on
+   the flattest floor nearby). Decided: things like TNT are objects, not
+   materials to paint with.
+11. **Later:** heat/temperature.
 
 ## Roadmap
 - [x] **Step 1:** window + pixel grid, material picker (sand, water, stone, eraser),

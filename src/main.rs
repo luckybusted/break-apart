@@ -7,10 +7,12 @@ mod camera;
 mod chunk;
 mod explosions;
 mod figure;
+mod icon;
 mod maps;
 mod material;
 mod menu;
 mod noise;
+mod objects;
 mod particles;
 mod pattern;
 mod player;
@@ -52,6 +54,7 @@ fn window_conf() -> Conf {
         window_title: "Break Apart".to_owned(),
         window_width: 1280,
         window_height: 720,
+        icon: None,     // otherwise it's macroquad's logo; ours comes from icon.rs
         high_dpi: true, // render at full Retina resolution, so pixels stay crisp
         // `..Default::default()` = "every other field gets its default value"
         // (similar to `{ ...defaults, title: "..." }` in TypeScript).
@@ -207,6 +210,7 @@ fn read_player_input(aim: Vec2) -> PlayerInput {
 // until it's time to draw the next frame.
 #[macroquad::main(window_conf)]
 async fn main() {
+    icon::show_in_dock();
     // Seed the random number generator, or every run would be identical.
     rand::srand(miniquad::date::now() as u64);
 
@@ -222,6 +226,8 @@ async fn main() {
     let mut speaker = Speaker::new();
     // Scenery for the start screen. Choosing anything there clears it.
     TITLE_MAP.build(&mut world);
+    // One step, so the map's objects appear (the menu stops the simulation).
+    bodies.update(&mut world, &mut particles);
     camera.center_on(TITLE_VIEW);
     // `Option<Player>`: there's no player while building in the sandbox.
     let mut player: Option<Player> = None;
@@ -405,9 +411,9 @@ async fn main() {
 
         let help = match mode {
             Some(Mode::Sandbox) => {
-                sandbox.draw(&camera, mouse);
+                sandbox.draw(&world, &camera, mouse);
                 draw_play_button(false);
-                "P: play  Left: paint  Right: erase  1-8: material  E: eraser  WASD: move  Scroll: zoom  G: chunks  C: clear  M: sound  Esc: menu"
+                "P: play  Left: paint  Right: erase  1-7: material  O: object  WASD: move  Scroll: zoom  G: chunks  C: clear  M: sound  Esc: menu"
             }
             Some(Mode::Game(_) | Mode::SandboxGame) => {
                 draw_weapon_bar(arsenal.selected);
@@ -491,6 +497,7 @@ async fn main() {
             if let Some(map) = map_to_load {
                 clear_all(&mut world, &mut bodies, &mut particles, &mut player);
                 let new_player = Player::new(map.build(&mut world));
+                bodies.update(&mut world, &mut particles); // its objects appear
                 camera.center_on(new_player.center());
                 player = Some(new_player);
                 mode = Some(Mode::Game(map));

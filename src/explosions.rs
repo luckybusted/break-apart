@@ -1,4 +1,4 @@
-//! Explosions: grenades and dynamite.
+//! Explosions: grenades and TNT.
 //!
 //! An explosion sends rays out from its middle in all directions, each with
 //! some power. A ray loses power with every cell, a lot in hard materials
@@ -7,7 +7,7 @@
 //! and a stone wall protects what's behind it.
 //!
 //! What it does to the things around it: broken cells fly off as chips,
-//! water is flung away, wood and oil catch fire, dynamite goes off as
+//! water is flung away, wood and oil catch fire, TNT goes off as
 //! well, and loose objects and the player get pushed (see `Blast`).
 
 use std::f32::consts::TAU;
@@ -93,7 +93,9 @@ fn explode(world: &mut World, particles: &mut Particles, blast: Blast) {
                 break; // left the world
             };
             let index = ((y - corner.1) * size + x - corner.0) as usize;
-            let cost = if material.is_liquid() {
+            let cost = if !material.is_breakable() {
+                f32::INFINITY // stops here
+            } else if material.is_liquid() {
                 AIR_COST + LIQUID_COST
             } else {
                 AIR_COST + material.hardness() * HARDNESS_COST
@@ -129,7 +131,7 @@ fn explode(world: &mut World, particles: &mut Particles, blast: Blast) {
     // Now that there's air next to them, cells at the edge can burn.
     for &(x, y, what) in &cells {
         if what == Reached::Edge {
-            if world.get(x, y) == Some(Material::Dynamite) {
+            if world.get(x, y) == Some(Material::Tnt) {
                 world.detonate(x, y);
             } else if gen_range(0.0, 1.0) < IGNITE_CHANCE {
                 world.ignite(x, y);
@@ -173,7 +175,7 @@ fn destroy_cell(
         outward * strength * (0.5 + share) + random
     };
     match material {
-        Material::Dynamite => world.detonate(x, y),
+        Material::Tnt => world.detonate(x, y),
         // Water isn't destroyed: it's flung away and lands somewhere else.
         Material::Water => {
             world.set(x, y, Material::Empty);
@@ -276,11 +278,11 @@ mod tests {
     }
 
     #[test]
-    fn dynamite_sets_off_other_dynamite() {
+    fn tnt_sets_off_other_tnt() {
         let mut world = World::new(SIZE, SIZE);
         fill(&mut world, 0..100, 90..100, Material::Stone);
-        fill(&mut world, 20..28, 82..90, Material::Dynamite);
-        fill(&mut world, 40..48, 82..90, Material::Dynamite);
+        fill(&mut world, 20..28, 82..90, Material::Tnt);
+        fill(&mut world, 40..48, 82..90, Material::Tnt);
         let mut particles = Particles::new();
         world.detonate(20, 82);
         let mut blasts = 0;
@@ -291,18 +293,18 @@ mod tests {
             blasts += world.blasts.drain(..).count();
         }
         assert_eq!(blasts, 2);
-        assert_eq!(count(&world, Material::Dynamite), 0);
+        assert_eq!(count(&world, Material::Tnt), 0);
     }
 
     #[test]
-    fn fire_and_bullets_set_off_dynamite() {
+    fn fire_and_bullets_set_off_tnt() {
         let mut world = World::new(SIZE, SIZE);
-        fill(&mut world, 40..48, 40..48, Material::Dynamite);
+        fill(&mut world, 40..48, 40..48, Material::Tnt);
         world.ignite(40, 40);
         assert_eq!(world.fuses.len(), 1);
 
         let mut world = World::new(SIZE, SIZE);
-        fill(&mut world, 40..48, 40..48, Material::Dynamite);
+        fill(&mut world, 40..48, 40..48, Material::Tnt);
         let mut particles = Particles::new();
         let bullet = Kind::Bullet { power: 12.0 };
         particles.spawn(Particle::new(vec2(5.0, 44.0), vec2(10.0, 0.0), bullet));

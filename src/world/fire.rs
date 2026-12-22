@@ -3,7 +3,7 @@
 use macroquad::prelude::{Vec2, vec2};
 use macroquad::rand::gen_range;
 
-use super::{Blast, Fuse, World};
+use super::{Blast, Cell, Fuse, World};
 use crate::material::Material;
 use crate::sound::Sound;
 
@@ -31,12 +31,12 @@ const OIL_FIRE_LIFE_FACTOR: u16 = 2;
 /// How loud one burning cell is. About 600 of them are as loud as it gets.
 const BURNING_LOUDNESS: f32 = 0.04;
 
-/// Dynamite explodes this many steps after it was lit. The short delay
-/// makes several packs go off one after another.
-const DYNAMITE_DELAY: u32 = 7;
-/// Dynamite goes off in lumps of at most this many cells.
-const MAX_DYNAMITE_LUMP: usize = 1500;
-/// How far an explosion can reach, however much dynamite there is.
+/// TNT explodes this many steps after it was lit. The short delay
+/// makes several boxes go off one after another.
+const TNT_DELAY: u32 = 7;
+/// TNT goes off in lumps of at most this many cells.
+const MAX_TNT_LUMP: usize = 1500;
+/// How far an explosion can reach, however much TNT there is.
 const MAX_BLAST_RADIUS: f32 = 45.0;
 
 /// The 8 cells around a cell, as (dx, dy) offsets.
@@ -63,7 +63,7 @@ impl World {
         }
         match self.get(x, y) {
             Some(Material::Wood) => self.transform(x, y, Material::Ember),
-            Some(Material::Dynamite) => self.detonate(x, y),
+            Some(Material::Tnt) => self.detonate(x, y),
             Some(Material::Grass) => self.transform(x, y, Material::Fire),
             Some(Material::Oil) => {
                 self.transform(x, y, Material::Fire);
@@ -74,15 +74,20 @@ impl World {
         }
     }
 
-    /// Sets off the dynamite at (x, y) and all that's connected to it: it
-    /// turns into flames, and explodes a moment later. The more there is,
-    /// the bigger the explosion.
+    /// Sets off the TNT at (x, y) with the rest of its box: it turns into
+    /// flames, and explodes a moment later. The more there is, the bigger
+    /// the explosion.
     pub fn detonate(&mut self, x: i32, y: i32) {
+        let Some(start) = self.cell(x, y) else {
+            return;
+        };
+        // Only this box: others touching it follow a moment later.
+        let is_same_box = |c: Cell| c.material == Material::Tnt && c.body == start.body;
         let mut to_visit = vec![(x, y)];
         let mut cells = 0;
         let mut sum = Vec2::ZERO;
         while let Some((x, y)) = to_visit.pop() {
-            if cells >= MAX_DYNAMITE_LUMP || self.get(x, y) != Some(Material::Dynamite) {
+            if cells >= MAX_TNT_LUMP || !self.cell(x, y).is_some_and(is_same_box) {
                 continue;
             }
             self.transform(x, y, Material::Fire);
@@ -93,13 +98,13 @@ impl World {
             }
         }
         if cells > 0 {
-            let radius = 8.0 + 2.2 * (cells as f32).sqrt();
+            let radius = 8.0 + 1.6 * (cells as f32).sqrt();
             self.fuses.push(Fuse {
                 blast: Blast {
                     pos: sum / cells as f32,
                     radius: radius.min(MAX_BLAST_RADIUS),
                 },
-                steps: DYNAMITE_DELAY,
+                steps: TNT_DELAY,
             });
         }
     }

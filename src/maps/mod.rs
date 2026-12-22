@@ -8,6 +8,7 @@ use macroquad::prelude::{Vec2, vec2};
 
 use crate::background::Background;
 use crate::material::Material;
+use crate::objects::Object;
 use crate::pattern;
 use crate::world::World;
 
@@ -48,6 +49,8 @@ impl Map {
 
     /// Builds the map into `world`, which must be empty. Returns where the
     /// player starts (the middle of their feet).
+    ///
+    /// The map's objects appear in the first step of `Bodies::update`.
     pub fn build(self, world: &mut World) -> Vec2 {
         let spawn = match self {
             Map::Cave => cave::build(world),
@@ -113,19 +116,32 @@ fn fill_pool(
     filled
 }
 
-/// A pack of dynamite, 12 wide and 10 high, standing on the floor below
-/// (left, y). On uneven ground it fills the gaps below it.
-fn dynamite(world: &mut World, left: i32, y: i32) {
-    let bottom = floor_below(world, left + 6, y).y as i32 - 1;
-    for dx in 0..12 {
-        let mut row = bottom - 9;
-        while row <= bottom || world.get(left + dx, row) == Some(Material::Empty) {
-            if world.get(left + dx, row) == Some(Material::Empty) {
-                let shade = pattern::dynamite(dx, row - bottom + 9);
-                world.set_shaded(left + dx, row, Material::Dynamite, shade);
-            }
-            row += 1;
-        }
+/// Puts objects on the floor below row y, stacked on each other (the first
+/// one at the bottom). The bottom one's left edge is at column `left`, or,
+/// where the floor is bumpy, at the flattest spot up to 25 columns away.
+fn put_objects(world: &mut World, objects: &[Object], left: i32, y: i32) {
+    let bottom_width = objects[0].size().0;
+    // The rows of the highest and the lowest floor under the bottom object.
+    let floors = |left: i32| {
+        let rows = (left..left + bottom_width).map(|x| floor_below(world, x, y).y as i32);
+        rows.fold((i32::MAX, 0), |(min, max), row| {
+            (min.min(row), max.max(row))
+        })
+    };
+    let left = (left - 25..=left + 25)
+        .min_by_key(|&l| {
+            let (highest, lowest) = floors(l);
+            // Flat first; then as close as possible.
+            (lowest - highest, (l - left).abs())
+        })
+        .unwrap();
+    let mut top = floors(left).0;
+    for &object in objects {
+        let (width, height) = object.size();
+        top -= height;
+        let placed = world.place_object(object, left + (bottom_width - width) / 2, top);
+        // Checked only in debug builds and tests: a mistake in the map.
+        debug_assert!(placed, "no room for {object:?} at {left}, {top}");
     }
 }
 

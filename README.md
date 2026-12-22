@@ -45,7 +45,7 @@ Choose a mode:
 
 - **Game:** pick a map, then play as a little figure that runs, flies and
   shoots.
-- **Sandbox:** paint materials into an empty world with the mouse. Going
+- **Sandbox:** paint materials and place objects in an empty world. Going
   back to the sandbox later keeps what you built there.
 
 - **Playing in the sandbox:** press `P` (or click **Play** below the toolbar)
@@ -60,8 +60,8 @@ always goes one step back. Everything stands still while a menu is open.
 
 | Map             | What's there                                                    |
 | --------------- | --------------------------------------------------------------- |
-| Cave            | Dark rock with chambers and tunnels: a lake with a wooden walkway, a pool of water, a pool of oil, a sandy floor, old wooden supports, and sand hidden in the ceilings (shoot the rock below it). Miners left some dynamite behind. |
-| Wooden fortress | Two towers, a hall with oil barrels and a keep, standing on a stone foundation among grassy hills under a blue sky. A water moat with a drawbridge lies in front. Shoot it apart, burn it down, or light the dynamite inside. |
+| Cave            | Dark rock with chambers and tunnels: a lake with a wooden walkway, a pool of water, a pool of oil, a sandy floor, old wooden supports, and sand hidden in the ceilings (shoot the rock below it). Miners left boxes, barrels and TNT behind. |
+| Wooden fortress | Two towers, a hall with oil barrels and a keep, standing on a stone foundation among grassy hills under a blue sky. A water moat with a drawbridge lies in front. Shoot it apart, burn it down, or shoot the TNT inside. |
 
 The maps are built in code and are the same every time you load them.
 
@@ -95,11 +95,12 @@ you, and landing on one gives it a shove.
 
 | Input                    | Action                                          |
 | ------------------------ | ----------------------------------------------- |
-| Left mouse button        | Paint the selected material                     |
+| Left mouse button        | Paint the selected material, or place the selected object |
 | Right mouse button       | Erase                                           |
-| `1` to `8`               | Select a material (in toolbar order)            |
+| `1` to `7`               | Select a material (in toolbar order)            |
+| `O`                      | Select an object; press again for the next one  |
 | `E`                      | Select the eraser                               |
-| Click a toolbar button   | Select that material (top-left corner)          |
+| Click a toolbar button   | Select that material or object (top-left corner) |
 | `W` `A` `S` `D` / arrows | Move the camera                                 |
 | Scroll wheel / trackpad  | Zoom in and out (toward the mouse pointer)      |
 | `G`                      | Show or hide the chunk debug view               |
@@ -121,14 +122,29 @@ fire, press `P` and use the flamethrower.
 | Wood     | Stays where you paint it. Light: floats on water. Catches fire from flames next to it, but only on its surface: fire needs air, so it eats into wood from the outside, layer by layer. Burning wood glows, sends up flames and spreads the fire. Water puts it out. |
 | Earth    | Stays where you paint it, like stone, but is much softer: bullets dig into it easily. Doesn't burn. |
 | Grass    | A thin layer on top of earth. Catches fire easily; the fire runs along it and leaves the earth bare. |
-| Dynamite | Stays where you paint it. Explodes when it catches fire, is shot, or is hit by another explosion. The more there is in one piece, the bigger the explosion. |
 | Fire     | Flickers upward and burns out quickly, often leaving smoke. Sets wood, oil and grass next to it on fire. |
 | Smoke    | Rises and drifts, bubbles up through liquids, and fades away.     |
 | Steam    | Rises like smoke. When it fades, some of it turns back into water and rains down. |
 
+## Objects
+
+Objects are placed as a whole, with one click. They're loose from the start:
+they fall, tumble, can be stacked, and get pushed by shots and explosions. The
+preview at the mouse turns red where there's no room.
+
+| Object | Behavior                                                             |
+| ------ | -------------------------------------------------------------------- |
+| Box    | Wood: breaks, burns and floats.                                      |
+| TNT    | Explodes when it's shot, catches fire, or is hit by an explosion.    |
+| Barrel | Empty, made of metal: nothing breaks it, but it can be pushed around. Floats. |
+| Plank  | A long piece of wood.                                                |
+| Block  | Stone: heavy, sinks in water.                                        |
+
+The maps use the same objects.
+
 ## Breaking things apart
 
-Stone, wood, earth, grass and dynamite stay exactly where you paint them, even floating in the sky.
+Stone, wood, earth and grass stay exactly where you paint them, even floating in the sky.
 They only fall when a piece gets cut off, by shooting, erasing or burning:
 
 - A piece that is still connected to the floor, the left or right edge, or
@@ -147,10 +163,10 @@ overhang held by one thin connection still holds (there's no stress yet).
 
 ## Explosions
 
-Grenades and dynamite blow a hole into everything around them: a big one into
+Grenades and TNT blow a hole into everything around them: a big one into
 sand and earth, a smaller one into wood, and only a small one into stone. A
 stone wall protects what's behind it. Explosions also set wood, oil and grass
-on fire, fling water away, set off other dynamite (one pack after another),
+on fire, fling water away, set off other TNT (one box after another),
 and push loose objects and the player. They don't hurt the player.
 
 ## Sound
@@ -191,7 +207,8 @@ cargo test save_map_pictures -- --ignored
 | ----------------- | ------------------------------------------------------------ |
 | `src/main.rs`     | Window, main loop, switching modes, drawing                  |
 | `src/menu.rs`     | The menus (main menu, map picker, pause menu) and the logo   |
-| `assets/`         | The logo and icon; the game uses `logo_1x.png`               |
+| `assets/`         | The logo and icon; the game uses `logo_1x.png` and `break-apart-icon-1024.png`              |
+| `src/icon.rs`     | The game's icon in the Dock                                  |
 | `src/maps/mod.rs` | The maps: list, loading, shared building helpers             |
 | `src/maps/cave.rs`, `src/maps/fortress.rs` | One map each                        |
 | `src/maps/tests.rs` | Tests for the maps                                         |
@@ -216,6 +233,7 @@ cargo test save_map_pictures -- --ignored
 | `src/world/tests.rs`   | Tests for the simulation                                 |
 | `src/chunk.rs`    | Chunks and dirty rectangles: which areas need simulating     |
 | `src/material.rs` | The materials and their colors and properties                |
+| `src/objects.rs`  | The library of objects: boxes, TNT, barrels...               |
 | `src/pattern.rs`  | The materials' patterns: rock, bricks, planks, earth...      |
 | `src/noise.rs`    | Repeatable "randomness" for maps and patterns                |
 | `src/camera.rs`   | Camera position, zoom and screen/world coordinate conversion |
@@ -228,7 +246,7 @@ cargo test save_map_pictures -- --ignored
 - [x] Step 4: player and camera following, shooting that destroys pixels
 - [x] Step 5: rigid bodies made of pixels that break apart (rapier2d)
 - [x] Step 6: main menu, map picker, and two maps (cave, wooden fortress)
-- [x] Explosions (grenades, dynamite) and sound
+- [x] Explosions (grenades, TNT) and sound
 - [ ] Step 7: sandbox tools (brush size, spawn objects, pause/step, save/load)
 
 ## Credits

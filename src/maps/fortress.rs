@@ -12,9 +12,10 @@
 
 use macroquad::prelude::Vec2;
 
-use super::{dynamite, fill, fill_pool, floor_below};
+use super::{fill, fill_pool, floor_below, put_objects};
 use crate::material::Material::{Earth, Empty, Grass, Oil, Stone, Water, Wood};
 use crate::noise::{hash, noise};
+use crate::objects::Object;
 use crate::world::World;
 
 /// The top of the flat ground the fortress stands on.
@@ -75,12 +76,30 @@ pub fn build(world: &mut World) -> Vec2 {
     build_hall(world);
     build_keep(world);
 
-    // Dynamite in the hall, in the right tower and in the keep.
-    dynamite(world, 660, FLOOR - 20);
-    dynamite(world, RIGHT - 40, FLOOR - 20);
-    dynamite(world, KEEP_LEFT + 44, HALL_ROOF - 30);
+    place_objects(world);
 
     floor_below(world, SPAWN_X, 0)
+}
+
+/// The boxes, barrels and TNT standing around.
+fn place_objects(world: &mut World) {
+    // In front of the moat.
+    put_objects(world, &[Object::Barrel], 282, GROUND - 40);
+    put_objects(world, &[Object::Box], 297, GROUND - 40);
+    // The hall, and the gallery in it.
+    put_objects(world, &[Object::Box, Object::Box], 630, FLOOR - 1);
+    put_objects(world, &[Object::Box], 645, FLOOR - 1);
+    put_objects(world, &[Object::Tnt], 672, FLOOR - 1);
+    put_objects(world, &[Object::Barrel], 728, FLOOR - 1);
+    put_objects(world, &[Object::Barrel], 741, FLOOR - 1);
+    put_objects(world, &[Object::Barrel], 500, GALLERY - 1);
+    put_objects(world, &[Object::Box], 520, GALLERY - 1);
+    // The right tower: a stack of boxes with TNT on top.
+    let stack = [Object::Box, Object::Tnt];
+    put_objects(world, &stack, RIGHT - 45, FLOOR - 1);
+    // The keep.
+    put_objects(world, &[Object::Tnt], KEEP_LEFT + 42, HALL_ROOF - 1);
+    put_objects(world, &[Object::Box], KEEP_LEFT + 12, HALL_ROOF - 1);
 }
 
 /// Gentle hills of earth on rock, with grass growing on top. They're flat

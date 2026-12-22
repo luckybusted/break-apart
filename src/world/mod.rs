@@ -5,6 +5,7 @@ use macroquad::rand::gen_range;
 
 use crate::chunk::{CHUNK_SIZE, CellRect, Chunk};
 use crate::material::Material;
+use crate::objects::Object;
 use crate::pattern;
 use crate::sound::Noises;
 
@@ -73,6 +74,14 @@ impl Cell {
         }
     }
 
+    /// A fresh cell with a chosen shade (for the objects' pictures).
+    pub fn with_shade(material: Material, shade: u8) -> Cell {
+        Cell {
+            shade,
+            ..Cell::new(material, 0, 0)
+        }
+    }
+
     /// Part of the static world's solid ground: something loose objects
     /// collide with. (Cells of loose objects don't count.)
     pub fn is_static_solid(self) -> bool {
@@ -112,6 +121,9 @@ pub struct World {
     /// Explosions that just happened. main.rs lets them push loose objects
     /// and the player, and shakes the camera.
     pub blasts: Vec<Blast>,
+    /// Objects placed since bodies.rs last looked (it makes them real), and
+    /// where their top left corner goes.
+    pub new_objects: Vec<(Object, i32, i32)>,
     /// What made a noise since the last time main.rs listened.
     pub noises: Noises,
     /// The cells the player takes up, if there is a player. Liquids can't
@@ -163,6 +175,7 @@ impl World {
             body_hits: Vec::new(),
             fuses: Vec::new(),
             blasts: Vec::new(),
+            new_objects: Vec::new(),
             noises: Noises::default(),
             player_area: None,
         }
@@ -304,6 +317,25 @@ impl World {
         true
     }
 
+    /// Is there room for `object` with its top left corner at (left, top)?
+    pub fn has_room_for(&self, object: Object, left: i32, top: i32) -> bool {
+        object
+            .cells()
+            .into_iter()
+            .all(|(x, y, _)| self.is_open(left + x, top + y))
+    }
+
+    /// Places `object` with its top left corner at (left, top), if there's
+    /// room. It appears in the next step of `Bodies::update`. Returns true
+    /// if it was placed.
+    pub fn place_object(&mut self, object: Object, left: i32, top: i32) -> bool {
+        let has_room = self.has_room_for(object, left, top);
+        if has_room {
+            self.new_objects.push((object, left, top));
+        }
+        has_room
+    }
+
     /// True if (x, y) is empty space or a gas: something falling passes
     /// straight through it.
     pub fn is_open(&self, x: i32, y: i32) -> bool {
@@ -345,6 +377,7 @@ impl World {
         self.body_hits.clear();
         self.fuses.clear();
         self.blasts.clear();
+        self.new_objects.clear();
         self.noises.clear();
         self.player_area = None;
         for version in &mut self.solid_versions {
@@ -472,7 +505,8 @@ impl World {
             | Material::Wood
             | Material::Earth
             | Material::Grass
-            | Material::Dynamite => {}
+            | Material::Tnt
+            | Material::Metal => {}
         }
     }
 

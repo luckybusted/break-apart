@@ -131,6 +131,12 @@ pub fn samples(sound: Sound) -> Vec<f32> {
             b.tone(130.0 + 90.0 * fade(t, 40.0)) * fade(t, 22.0)
                 + 0.5 * muffler.muffle(a.noise(5000.0), 1500.0) * fade(t, 45.0)
         }),
+        // Two tones that don't fit together sound like metal.
+        Sound::Clang => make(0.5, |t| {
+            a.tone(415.0) * fade(t, 9.0)
+                + 0.7 * b.tone(1103.0) * fade(t, 14.0)
+                + 0.3 * muffler.muffle(b.noise(9000.0), 3000.0) * fade(t, 60.0)
+        }),
         Sound::Splash => make(0.5, |t| {
             let swell = (t / 0.03).min(1.0) * fade(t, 9.0);
             muffler.muffle(a.noise(14000.0), 500.0 + 2500.0 * fade(t, 8.0)) * swell
