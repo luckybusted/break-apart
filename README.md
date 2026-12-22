@@ -45,6 +45,10 @@ The game starts with the main menu. Choose a mode:
 - **Sandbox:** paint materials into an empty world with the mouse. Going
   back to the sandbox later keeps what you built there.
 
+- **Playing in the sandbox:** press `P` (or click **Play** below the toolbar)
+  to drop the player into the world you built, and `P` again to go back to
+  building. Whatever you destroyed while playing stays destroyed.
+
 Press `Esc` while playing to pause. The pause menu can resume, restart the
 map (in the sandbox: clear the world), or go back to the main menu. `Esc`
 always goes one step back. Everything stands still while a menu is open.
@@ -88,17 +92,18 @@ you, and landing on one gives it a shove.
 | ------------------------ | ----------------------------------------------- |
 | Left mouse button        | Paint the selected material                     |
 | Right mouse button       | Erase                                           |
-| `1` to `9`, `0`          | Select a material (in toolbar order)            |
+| `1` to `7`               | Select a material (in toolbar order)            |
 | `E`                      | Select the eraser                               |
 | Click a toolbar button   | Select that material (top-left corner)          |
 | `W` `A` `S` `D` / arrows | Move the camera                                 |
 | Scroll wheel / trackpad  | Zoom in and out (toward the mouse pointer)      |
 | `G`                      | Show or hide the chunk debug view               |
+| `P`                      | Play in your world; press again to build        |
 | `C`                      | Clear the world                                 |
 
 Painting only fills empty cells, so painting water over stone leaves the
-stone alone. The eraser removes anything. Painting fire over wood, oil or
-grass sets it on fire.
+stone alone. The eraser removes anything. To set things on
+fire, press `P` and use the flamethrower.
 
 ## Materials
 

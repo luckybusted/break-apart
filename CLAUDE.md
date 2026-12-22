@@ -90,7 +90,9 @@ sandbox mode where you paint materials and destroy things.
    a body moves into them).
 6. **Menus and maps:** `src/menu.rs` has three screens (main menu: Game /
    Sandbox; map picker; pause menu on Esc: Resume / Restart / Main menu).
-   `Mode` is `Sandbox` or `Game(Map)`. Sandbox starts with an empty world.
+   `Mode` is `Sandbox` (building), `SandboxGame` (playing in the painted
+   world; `P`, the Play button or the pause menu toggle it, see
+   `toggle_sandbox_game`) or `Game(Map)`. Sandbox starts with an empty world.
    Maps (`src/maps/`, one file each: `cave.rs`, `fortress.rs`) are built in
    code and fixed: the only "randomness" is `src/noise.rs`, which is the
    same for the same position. `Map::build` returns the spawn point and clears

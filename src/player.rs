@@ -101,6 +101,26 @@ impl Player {
         }
     }
 
+    /// The free spot closest to `near` where a player fits, if there is
+    /// one: where the player starts in the sandbox. (On the maps the start
+    /// is chosen by hand.) They fall to the ground from there.
+    pub fn find_start(world: &World, near: Vec2) -> Option<Vec2> {
+        // Every second cell is close enough, and four times as fast.
+        let rows = (HEIGHT as i32..=world.height as i32).step_by(2);
+        rows.flat_map(|y| {
+            (0..world.width as i32)
+                .step_by(2)
+                .map(move |x| vec2(x as f32 + 0.5, y as f32))
+        })
+        .filter(|&pos| !Player::new(pos).collides(world, pos))
+        // `f32` has no complete order (because of NaN), so `min_by` needs
+        // to be told how to compare: `total_cmp`.
+        .min_by(|a, b| {
+            a.distance_squared(near)
+                .total_cmp(&b.distance_squared(near))
+        })
+    }
+
     /// -1 when facing left, 1 when facing right (toward the aim).
     pub fn facing(&self) -> f32 {
         if self.aim.x < self.pos.x { -1.0 } else { 1.0 }
@@ -473,6 +493,31 @@ mod tests {
         for _ in 0..steps {
             player.update(world, input);
         }
+    }
+
+    #[test]
+    fn starts_in_free_space_close_to_the_wanted_spot() {
+        let mut world = world_with_floor();
+        let near = vec2(30.0, 20.0);
+        let start = Player::find_start(&world, near).unwrap();
+        assert!(start.distance(near) < 2.0, "{start}");
+
+        // Bury that spot: the start moves to a free place.
+        for y in 5..35 {
+            for x in 20..40 {
+                world.set(x, y, Material::Stone);
+            }
+        }
+        let start = Player::find_start(&world, near).unwrap();
+        assert!(!Player::new(start).collides(&world, start));
+
+        // No room anywhere.
+        for y in 0..40 {
+            for x in 0..60 {
+                world.set(x, y, Material::Stone);
+            }
+        }
+        assert_eq!(Player::find_start(&world, near), None);
     }
 
     #[test]

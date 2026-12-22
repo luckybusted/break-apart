@@ -37,8 +37,9 @@ pub enum Material {
 impl Material {
     /// The entries of the material picker, in order (the keys
     /// are in sandbox.rs).
-    /// Painting with `Empty` is the eraser.
-    pub const PICKER: [Material; 11] = [
+    /// Painting with `Empty` is the eraser. Fire, smoke and steam aren't
+    /// here: they come from playing (flamethrower, burning things).
+    pub const PICKER: [Material; 8] = [
         Material::Sand,
         Material::Water,
         Material::Oil,
@@ -46,9 +47,6 @@ impl Material {
         Material::Wood,
         Material::Earth,
         Material::Grass,
-        Material::Fire,
-        Material::Smoke,
-        Material::Steam,
         Material::Empty,
     ];
 

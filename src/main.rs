@@ -26,7 +26,7 @@ use material::Material;
 use menu::{Action, Mode, Screen};
 use particles::Particles;
 use player::{Player, PlayerInput};
-use sandbox::{Sandbox, TOOLBAR_MARGIN, draw_button};
+use sandbox::{Sandbox, TOOLBAR_MARGIN, draw_button, draw_play_button, play_button_rect};
 use weapons::{Arsenal, Weapon};
 use world::World;
 
@@ -103,7 +103,7 @@ fn draw_chunk_debug(world: &World, camera: &Camera) -> String {
 fn draw_weapon_bar(selected: Weapon) {
     for (i, weapon) in Weapon::ALL.into_iter().enumerate() {
         // Wider than the material buttons, so "Flamethrower" fits.
-        let width = 150.0;
+        let width = 156.0;
         let rect = Rect::new(
             TOOLBAR_MARGIN + i as f32 * (width + 6.0),
             TOOLBAR_MARGIN,
@@ -147,6 +147,32 @@ fn clear_all(
     *player = None;
 }
 
+/// Switches the sandbox between building and playing. The player starts in
+/// the middle of the screen (or the closest free spot). The world stays as
+/// it is, both ways.
+fn toggle_sandbox_game(
+    mode: &mut Option<Mode>,
+    player: &mut Option<Player>,
+    world: &mut World,
+    camera: &Camera,
+) {
+    match mode {
+        Some(Mode::Sandbox) => {
+            // No free spot at all: keep building.
+            if let Some(start) = Player::find_start(world, camera.center()) {
+                *player = Some(Player::new(start));
+                *mode = Some(Mode::SandboxGame);
+            }
+        }
+        Some(Mode::SandboxGame) => {
+            *player = None;
+            world.set_player_area(None); // liquids may flow there again
+            *mode = Some(Mode::Sandbox);
+        }
+        _ => {}
+    }
+}
+
 /// What's drawn behind the world in `mode`.
 fn background_of(mode: Option<Mode>) -> Background {
     match mode {
@@ -183,7 +209,7 @@ async fn main() {
     let mut sandbox = Sandbox::new();
     let mut arsenal = Arsenal::new();
     let mut backgrounds = Backgrounds::new(WORLD_WIDTH, WORLD_HEIGHT);
-    // `Option<Player>`: there's only a player in game mode.
+    // `Option<Player>`: there's no player while building in the sandbox.
     let mut player: Option<Player> = None;
 
     // Each frame we write the changed cells into `image` (in normal memory)
@@ -226,8 +252,17 @@ async fn main() {
             mouse_held_from_menu = false;
         }
         let menu_open = menu.is_some();
-        // `matches!` checks whether a value fits a pattern.
-        let playing = matches!(mode, Some(Mode::Game(_))) && !menu_open;
+        if !menu_open && mode.is_some_and(Mode::is_sandbox) {
+            let clicked = is_mouse_button_pressed(MouseButton::Left)
+                && !mouse_held_from_menu
+                && play_button_rect().contains(mouse);
+            if clicked || is_key_pressed(KeyCode::P) {
+                toggle_sandbox_game(&mut mode, &mut player, &mut world, &camera);
+                // This click (or one still held down) mustn't shoot or paint.
+                mouse_held_from_menu = is_mouse_button_down(MouseButton::Left);
+            }
+        }
+        let playing = mode.is_some_and(Mode::has_player) && !menu_open;
         show_mouse(!playing); // the crosshair replaces the pointer
 
         if !menu_open && !mouse_held_from_menu {
@@ -240,7 +275,7 @@ async fn main() {
                     camera.handle_input(mouse, frame_time);
                     sandbox.handle_input(&mut world, &camera, mouse);
                 }
-                Some(Mode::Game(_)) => {
+                Some(Mode::Game(_) | Mode::SandboxGame) => {
                     let keys = [KeyCode::Key1, KeyCode::Key2, KeyCode::Key3];
                     for (key, weapon) in keys.into_iter().zip(Weapon::ALL) {
                         if is_key_pressed(key) {
@@ -331,10 +366,14 @@ async fn main() {
         let help = match mode {
             Some(Mode::Sandbox) => {
                 sandbox.draw(&camera, mouse);
-                "Left: paint  Right: erase  1-9, 0: material  E: eraser  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  Esc: menu"
+                draw_play_button(false);
+                "P: play  Left: paint  Right: erase  1-7: material  E: eraser  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  Esc: menu"
             }
-            Some(Mode::Game(_)) => {
+            Some(Mode::Game(_) | Mode::SandboxGame) => {
                 draw_weapon_bar(arsenal.selected);
+                if mode == Some(Mode::SandboxGame) {
+                    draw_play_button(true);
+                }
                 if playing {
                     draw_crosshair(mouse);
                 }
@@ -378,13 +417,22 @@ async fn main() {
                 Action::Restart => {
                     match mode {
                         Some(Mode::Game(map)) => map_to_load = Some(map),
-                        _ => clear_all(&mut world, &mut bodies, &mut particles, &mut player),
+                        _ => {
+                            clear_all(&mut world, &mut bodies, &mut particles, &mut player);
+                            mode = Some(Mode::Sandbox); // nothing to play in: build
+                        }
                     }
+                    None
+                }
+                Action::TogglePlay => {
+                    toggle_sandbox_game(&mut mode, &mut player, &mut world, &camera);
                     None
                 }
                 Action::Sandbox => {
                     // Coming back to the sandbox keeps what was built there.
-                    if mode != Some(Mode::Sandbox) {
+                    if mode == Some(Mode::SandboxGame) {
+                        toggle_sandbox_game(&mut mode, &mut player, &mut world, &camera);
+                    } else if mode != Some(Mode::Sandbox) {
                         clear_all(&mut world, &mut bodies, &mut particles, &mut player);
                         camera = Camera::new(WORLD_WIDTH, WORLD_HEIGHT);
                         mode = Some(Mode::Sandbox);

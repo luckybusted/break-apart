@@ -10,7 +10,7 @@ use crate::world::World;
 const BRUSH_RADIUS: i32 = 4;
 
 /// Picker buttons in the top-left corner (screen coordinates).
-const BUTTON_WIDTH: f32 = 84.0;
+const BUTTON_WIDTH: f32 = 106.0;
 const BUTTON_HEIGHT: f32 = 30.0;
 const BUTTON_GAP: f32 = 6.0;
 pub const TOOLBAR_MARGIN: f32 = 10.0;
@@ -24,9 +24,6 @@ const PICKER_KEYS: [(KeyCode, &str); Material::PICKER.len()] = [
     (KeyCode::Key5, "5"),
     (KeyCode::Key6, "6"),
     (KeyCode::Key7, "7"),
-    (KeyCode::Key8, "8"),
-    (KeyCode::Key9, "9"),
-    (KeyCode::Key0, "0"),
     (KeyCode::E, "E"),
 ];
 
@@ -62,7 +59,7 @@ impl Sandbox {
             self.selected = Material::PICKER[i];
         }
 
-        let brush = if hovered_button.is_some() {
+        let brush = if hovered_button.is_some() || play_button_rect().contains(mouse) {
             None
         } else if is_mouse_button_down(MouseButton::Right) {
             Some(Material::Empty)
@@ -87,7 +84,7 @@ impl Sandbox {
 
     /// Draws the material picker and the brush outline.
     pub fn draw(&self, camera: &Camera, mouse: Vec2) {
-        if button_under(mouse).is_none() {
+        if button_under(mouse).is_none() && !play_button_rect().contains(mouse) {
             let radius = (BRUSH_RADIUS as f32 + 0.5) * camera.scale();
             draw_circle_lines(
                 mouse.x,
@@ -133,6 +130,41 @@ pub fn button_rect(index: usize) -> Rect {
     )
 }
 
+/// The button that switches between building and playing, below the toolbar.
+pub fn play_button_rect() -> Rect {
+    Rect::new(
+        TOOLBAR_MARGIN,
+        TOOLBAR_MARGIN + BUTTON_HEIGHT + BUTTON_GAP,
+        100.0,
+        BUTTON_HEIGHT,
+    )
+}
+
+/// Draws that button: a green triangle to play, a red square to stop
+/// playing and build again.
+pub fn draw_play_button(playing: bool) {
+    let rect = play_button_rect();
+    let (x, y) = (rect.x + 7.0, rect.y + 7.0); // the icon's corner
+    if playing {
+        draw_button(rect, "P Build", false);
+        draw_rectangle(
+            x + 1.0,
+            y + 1.0,
+            14.0,
+            14.0,
+            Color::from_rgba(230, 90, 80, 255),
+        );
+    } else {
+        draw_button(rect, "P Play", false);
+        draw_triangle(
+            vec2(x + 1.0, y),
+            vec2(x + 1.0, y + 16.0),
+            vec2(x + 15.0, y + 8.0),
+            Color::from_rgba(110, 210, 90, 255),
+        );
+    }
+}
+
 /// A toolbar button: dark box, label (leaving room for a swatch on the
 /// left), and a white frame when selected.
 pub fn draw_button(rect: Rect, label: &str, selected: bool) {
@@ -156,7 +188,6 @@ fn button_under(mouse: Vec2) -> Option<usize> {
 
 /// Fills a circle of cells with `material`. Materials only fill empty cells
 /// (so painting water over stone keeps the stone); the eraser clears anything.
-/// Fire also sets anything that burns inside the circle on fire.
 fn paint_circle(world: &mut World, center_x: i32, center_y: i32, material: Material) {
     for dy in -BRUSH_RADIUS..=BRUSH_RADIUS {
         for dx in -BRUSH_RADIUS..=BRUSH_RADIUS {
@@ -166,8 +197,6 @@ fn paint_circle(world: &mut World, center_x: i32, center_y: i32, material: Mater
             let (x, y) = (center_x + dx, center_y + dy);
             if material == Material::Empty || world.get(x, y) == Some(Material::Empty) {
                 world.set(x, y, material);
-            } else if material == Material::Fire {
-                world.ignite(x, y);
             }
         }
     }

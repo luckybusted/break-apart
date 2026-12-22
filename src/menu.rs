@@ -10,8 +10,22 @@ use crate::maps::Map;
 pub enum Mode {
     /// Paint materials with the mouse, in an empty world.
     Sandbox,
+    /// Play as the character, in the world painted in the sandbox.
+    SandboxGame,
     /// Play as the character, on a map.
     Game(Map),
+}
+
+impl Mode {
+    /// Is there a player in this mode (rather than a paint brush)?
+    pub fn has_player(self) -> bool {
+        self != Mode::Sandbox
+    }
+
+    /// Building or playing in the sandbox's world?
+    pub fn is_sandbox(self) -> bool {
+        matches!(self, Mode::Sandbox | Mode::SandboxGame)
+    }
 }
 
 /// Which menu is open.
@@ -32,6 +46,8 @@ pub enum Action {
     ChooseMap,
     Play(Map),
     Sandbox,
+    /// In the sandbox: switch between building and playing.
+    TogglePlay,
     /// Back to the main menu.
     MainMenu,
     Resume,
@@ -86,7 +102,7 @@ impl Screen {
                 Entry {
                     action: Action::Sandbox,
                     title: "Sandbox",
-                    description: "Paint and destroy materials",
+                    description: "Build your own world, then play in it",
                 },
             ],
             Screen::Maps => {
@@ -107,7 +123,7 @@ impl Screen {
             }
             Screen::Pause => {
                 let restart = match mode {
-                    Some(Mode::Sandbox) => Entry {
+                    Some(m) if m.is_sandbox() => Entry {
                         action: Action::Restart,
                         title: "Clear world",
                         description: "Start again with an empty world",
@@ -118,19 +134,31 @@ impl Screen {
                         description: "Load the map again",
                     },
                 };
-                vec![
-                    Entry {
-                        action: Action::Resume,
-                        title: "Resume",
-                        description: "",
-                    },
-                    restart,
-                    Entry {
-                        action: Action::MainMenu,
-                        title: "Main menu",
-                        description: "Choose another mode or map",
-                    },
-                ]
+                let mut entries = vec![Entry {
+                    action: Action::Resume,
+                    title: "Resume",
+                    description: "",
+                }];
+                match mode {
+                    Some(Mode::Sandbox) => entries.push(Entry {
+                        action: Action::TogglePlay,
+                        title: "Play here",
+                        description: "Run, fly and shoot in your world",
+                    }),
+                    Some(Mode::SandboxGame) => entries.push(Entry {
+                        action: Action::TogglePlay,
+                        title: "Back to building",
+                        description: "Keep the world as it is now",
+                    }),
+                    _ => {}
+                }
+                entries.push(restart);
+                entries.push(Entry {
+                    action: Action::MainMenu,
+                    title: "Main menu",
+                    description: "Choose another mode or map",
+                });
+                entries
             }
         }
     }
