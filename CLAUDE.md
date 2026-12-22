@@ -42,7 +42,7 @@ sandbox mode where you paint materials and destroy things.
      (falling, sand, liquid, fire, gas) plus `tests.rs`.
 2. **Rendering:** write the grid into one image/texture each frame and draw it scaled
    up with nearest-neighbor filtering for the pixel look. The look is all code,
-   no image files:
+   no image files (except the logo):
    - `Material::palette`: 6 fixed colors per material, dark to light.
    - `src/pattern.rs`: which of the 6 a cell gets, by position (rock, bricks,
      planks, earth...). Stored in `Cell::shade` when the cell is created and
@@ -90,6 +90,9 @@ sandbox mode where you paint materials and destroy things.
    a body moves into them).
 6. **Menus and maps:** `src/menu.rs` has three screens (main menu: Game /
    Sandbox; map picker; pause menu on Esc: Resume / Restart / Main menu).
+   The main menu and map picker show the logo (`Logo` in `menu.rs`, built
+   into the program from `assets/logo_1x.png`, scaled by whole pixels).
+   Until something is chosen, `mode` is `None` and `TITLE_MAP` is the scenery.
    `Mode` is `Sandbox` (building), `SandboxGame` (playing in the painted
    world; `P`, the Play button or the pause menu toggle it, see
    `toggle_sandbox_game`) or `Game(Map)`. Sandbox starts with an empty world.

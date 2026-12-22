@@ -1,12 +1,14 @@
-# Break Apart
+<h1 align="center">
+  <img src="assets/break-apart-logo.png" alt="Break Apart" width="676">
+</h1>
 
-A 2D pixel physics sandbox for macOS, written in Rust with
-[macroquad](https://macroquad.rs). Every pixel is a material that falls, flows
-or stays put, in the style of falling-sand games. You paint sand, water and
-stone with the mouse and watch them interact.
+A 2D pixel-art physics game for macOS, written in Rust with
+[macroquad](https://macroquad.rs). Every pixel is a material that can fall,
+flow, burn or be destroyed. Explore a cave or a wooden fortress as a miner with
+a jetpack, shoot and burn everything apart, or build your own world in the
+sandbox and play in it.
 
-The long-term goal is a game with fire, explosions and destructible objects that
-break into physically simulated pieces. See [Roadmap](#roadmap).
+See the [Roadmap](#roadmap) for what's done and what's next.
 
 ## Requirements
 
@@ -38,7 +40,8 @@ worth it for very busy scenes. The game has no command-line options.
 
 ## Modes and menus
 
-The game starts with the main menu. Choose a mode:
+The game starts with the main menu: the logo in front of the wooden fortress.
+Choose a mode:
 
 - **Game:** pick a map, then play as a little figure that runs, flies and
   shoots.
@@ -169,7 +172,8 @@ cargo test save_map_pictures -- --ignored
 | File              | Contents                                                     |
 | ----------------- | ------------------------------------------------------------ |
 | `src/main.rs`     | Window, main loop, switching modes, drawing                  |
-| `src/menu.rs`     | The menus: main menu, map picker, pause menu                 |
+| `src/menu.rs`     | The menus (main menu, map picker, pause menu) and the logo   |
+| `assets/`         | The logo and icon; the game uses `logo_1x.png`               |
 | `src/maps/mod.rs` | The maps: list, loading, shared building helpers             |
 | `src/maps/cave.rs`, `src/maps/fortress.rs` | One map each                        |
 | `src/maps/tests.rs` | Tests for the maps                                         |

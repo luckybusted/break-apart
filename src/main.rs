@@ -23,8 +23,9 @@ use background::{Background, Backgrounds};
 use bodies::Bodies;
 use camera::Camera;
 use chunk::CHUNK_SIZE;
+use maps::Map;
 use material::Material;
-use menu::{Action, Mode, Screen};
+use menu::{Action, Logo, Mode, Screen};
 use particles::Particles;
 use player::{Player, PlayerInput};
 use sandbox::{Sandbox, TOOLBAR_MARGIN, draw_button, draw_play_button, play_button_rect};
@@ -34,6 +35,10 @@ use world::World;
 /// World size in cells: 16 x 9 chunks of 64 x 64.
 const WORLD_WIDTH: usize = 1024;
 const WORLD_HEIGHT: usize = 576;
+
+/// The map behind the start screen, and where the camera looks.
+const TITLE_MAP: Map = Map::Fortress;
+const TITLE_VIEW: Vec2 = vec2(640.0, 390.0);
 
 /// The simulation runs at this fixed rate, whatever the screen's refresh rate
 /// (MacBook screens can run at 120 Hz, which would make sand fall twice as fast).
@@ -178,8 +183,8 @@ fn toggle_sandbox_game(
 fn background_of(mode: Option<Mode>) -> Background {
     match mode {
         Some(Mode::Game(map)) => map.background(),
-        // The sandbox (and the start, before anything is chosen).
-        _ => Background::Plain(Material::Empty.color()),
+        None => TITLE_MAP.background(),
+        Some(Mode::Sandbox | Mode::SandboxGame) => Background::Plain(Material::Empty.color()),
     }
 }
 
@@ -210,6 +215,10 @@ async fn main() {
     let mut sandbox = Sandbox::new();
     let mut arsenal = Arsenal::new();
     let mut backgrounds = Backgrounds::new(WORLD_WIDTH, WORLD_HEIGHT);
+    let logo = Logo::new();
+    // Scenery for the start screen. Choosing anything there clears it.
+    TITLE_MAP.build(&mut world);
+    camera.center_on(TITLE_VIEW);
     // `Option<Player>`: there's no player while building in the sandbox.
     let mut player: Option<Player> = None;
 
@@ -295,10 +304,12 @@ async fn main() {
         // a burst of catch-up steps. Everything stands still while the menu
         // is open.
         let step_time = 1.0 / STEPS_PER_SECOND;
+        if !menu_open || mode.is_none() {
+            backgrounds.update(frame_time); // the start screen has moving clouds
+        }
         if menu_open {
             unsimulated_time = 0.0;
         } else {
-            backgrounds.update(frame_time);
             unsimulated_time = (unsimulated_time + frame_time).min(step_time * 4.0);
         }
         let aim = camera.screen_to_world(mouse);
@@ -383,28 +394,31 @@ async fn main() {
             None => "",
         };
 
-        // Text at the bottom, on a see-through dark bar so it stays readable
-        // over sand and water. The bar is taller when the stats line is shown.
-        let bar_height = if stats.is_empty() { 32.0 } else { 56.0 };
-        draw_rectangle(
-            0.0,
-            screen_height() - bar_height,
-            screen_width(),
-            bar_height,
-            Color::from_rgba(0, 0, 0, 150),
-        );
-        draw_text(&stats, TOOLBAR_MARGIN, screen_height() - 36.0, 20.0, WHITE);
-        let help = format!("{help}  {} FPS", get_fps());
-        draw_text(
-            &help,
-            TOOLBAR_MARGIN,
-            screen_height() - 12.0,
-            20.0,
-            LIGHTGRAY,
-        );
+        // (Not on the start screen: there's nothing to help with yet.)
+        if mode.is_some() {
+            // Text at the bottom, on a see-through dark bar so it stays readable
+            // over sand and water. The bar is taller when the stats line is shown.
+            let bar_height = if stats.is_empty() { 32.0 } else { 56.0 };
+            draw_rectangle(
+                0.0,
+                screen_height() - bar_height,
+                screen_width(),
+                bar_height,
+                Color::from_rgba(0, 0, 0, 150),
+            );
+            draw_text(&stats, TOOLBAR_MARGIN, screen_height() - 36.0, 20.0, WHITE);
+            let help = format!("{help}  {} FPS", get_fps());
+            draw_text(
+                &help,
+                TOOLBAR_MARGIN,
+                screen_height() - 12.0,
+                20.0,
+                LIGHTGRAY,
+            );
+        }
 
         if let Some(screen) = menu
-            && let Some(action) = menu::draw_menu(screen, mode)
+            && let Some(action) = menu::draw_menu(screen, mode, &logo)
         {
             // A map to load, if the action asks for one (loaded below).
             let mut map_to_load = None;
