@@ -1,8 +1,8 @@
-//! Loose objects ("bodies"): pieces of stone and wood that were cut off from
+//! Loose objects ("bodies"): pieces of stone, wood and earth that were cut off from
 //! everything and now fall, tumble and bounce as solid objects.
 //!
 //! How it works:
-//! - Structure (stone, wood) is part of the grid and stays where it is as
+//! - Structure (stone, wood, earth) is part of the grid and stays where it is as
 //!   long as it's held: connected to the floor, the walls or the ceiling of
 //!   the world. When a cell of structure is destroyed (shot, erased, burned
 //!   away), we check whether that cut a piece off. A piece that isn't held by
@@ -360,7 +360,7 @@ impl Bodies {
 
         // Its shape: rectangles covering its cells, one set per material,
         // because each material has its own weight.
-        for material in [Material::Stone, Material::Wood, Material::Ember] {
+        for material in Material::STRUCTURE {
             let filled = |x: i32, y: i32| grid[(y * width + x) as usize].material == material;
             let shapes: Vec<_> = rectangles(width, height, filled)
                 .into_iter()

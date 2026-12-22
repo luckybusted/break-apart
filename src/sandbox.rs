@@ -15,16 +15,19 @@ const BUTTON_HEIGHT: f32 = 30.0;
 const BUTTON_GAP: f32 = 6.0;
 pub const TOOLBAR_MARGIN: f32 = 10.0;
 
-const NUMBER_KEYS: [KeyCode; 9] = [
-    KeyCode::Key1,
-    KeyCode::Key2,
-    KeyCode::Key3,
-    KeyCode::Key4,
-    KeyCode::Key5,
-    KeyCode::Key6,
-    KeyCode::Key7,
-    KeyCode::Key8,
-    KeyCode::Key9,
+/// The keys for the entries of `Material::PICKER`, with their labels.
+const PICKER_KEYS: [(KeyCode, &str); Material::PICKER.len()] = [
+    (KeyCode::Key1, "1"),
+    (KeyCode::Key2, "2"),
+    (KeyCode::Key3, "3"),
+    (KeyCode::Key4, "4"),
+    (KeyCode::Key5, "5"),
+    (KeyCode::Key6, "6"),
+    (KeyCode::Key7, "7"),
+    (KeyCode::Key8, "8"),
+    (KeyCode::Key9, "9"),
+    (KeyCode::Key0, "0"),
+    (KeyCode::E, "E"),
 ];
 
 pub struct Sandbox {
@@ -45,7 +48,7 @@ impl Sandbox {
     /// Picks materials (number keys, toolbar) and paints: left mouse paints
     /// the selected material, right mouse always erases.
     pub fn handle_input(&mut self, world: &mut World, camera: &Camera, mouse: Vec2) {
-        for (i, key) in NUMBER_KEYS.into_iter().enumerate() {
+        for (i, (key, _)) in PICKER_KEYS.into_iter().enumerate() {
             if is_key_pressed(key) {
                 self.selected = Material::PICKER[i];
             }
@@ -96,7 +99,7 @@ impl Sandbox {
         }
 
         for (i, &material) in Material::PICKER.iter().enumerate() {
-            let label = format!("{} {}", i + 1, material.name());
+            let label = format!("{} {}", PICKER_KEYS[i].1, material.name());
             let rect = button_rect(i);
             draw_button(rect, &label, material == self.selected);
 
@@ -153,7 +156,7 @@ fn button_under(mouse: Vec2) -> Option<usize> {
 
 /// Fills a circle of cells with `material`. Materials only fill empty cells
 /// (so painting water over stone keeps the stone); the eraser clears anything.
-/// Fire also sets wood and oil inside the circle on fire.
+/// Fire also sets anything that burns inside the circle on fire.
 fn paint_circle(world: &mut World, center_x: i32, center_y: i32, material: Material) {
     for dy in -BRUSH_RADIUS..=BRUSH_RADIUS {
         for dx in -BRUSH_RADIUS..=BRUSH_RADIUS {

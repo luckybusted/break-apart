@@ -54,7 +54,7 @@ always goes one step back. Everything stands still while a menu is open.
 | Map             | What's there                                                    |
 | --------------- | --------------------------------------------------------------- |
 | Cave            | Dark rock with chambers and tunnels: a lake with a wooden walkway, a pool of water, a pool of oil, a sandy floor, old wooden supports, and sand hidden in the ceilings (shoot the rock below it). |
-| Wooden fortress | Two towers, a hall with oil barrels and a keep, standing on a stone foundation under a blue sky. A water moat with a drawbridge lies in front. Shoot it apart or burn it down. |
+| Wooden fortress | Two towers, a hall with oil barrels and a keep, standing on a stone foundation among grassy hills under a blue sky. A water moat with a drawbridge lies in front. Shoot it apart or burn it down. |
 
 The maps are built in code and are the same every time you load them.
 
@@ -78,8 +78,8 @@ you, and landing on one gives it a shove.
 
 | Weapon       | What it does                                                    |
 | ------------ | --------------------------------------------------------------- |
-| Gun          | Bullets that break what they hit. They dig deep into sand, less into wood, and only chip stone (with sparks). Broken pieces fly off and land as rubble. Bullets pass through water. |
-| Flamethrower | Sprays flames that set wood and oil on fire. Water puts them out. |
+| Gun          | Bullets that break what they hit. They dig deep into sand and earth, less into wood, and only chip stone (with sparks). Broken pieces fly off and land as rubble. Bullets pass through water. |
+| Flamethrower | Sprays flames that set wood, oil and grass on fire. Water puts them out. |
 | Water hose   | Sprays water that lands as normal water. Puts out fires.        |
 
 ## Sandbox controls
@@ -88,7 +88,8 @@ you, and landing on one gives it a shove.
 | ------------------------ | ----------------------------------------------- |
 | Left mouse button        | Paint the selected material                     |
 | Right mouse button       | Erase                                           |
-| `1` to `9`               | Select a material (in toolbar order; 9 = eraser) |
+| `1` to `9`, `0`          | Select a material (in toolbar order)            |
+| `E`                      | Select the eraser                               |
 | Click a toolbar button   | Select that material (top-left corner)          |
 | `W` `A` `S` `D` / arrows | Move the camera                                 |
 | Scroll wheel / trackpad  | Zoom in and out (toward the mouse pointer)      |
@@ -96,8 +97,8 @@ you, and landing on one gives it a shove.
 | `C`                      | Clear the world                                 |
 
 Painting only fills empty cells, so painting water over stone leaves the
-stone alone. The eraser removes anything. Painting fire over wood or oil sets
-it on fire.
+stone alone. The eraser removes anything. Painting fire over wood, oil or
+grass sets it on fire.
 
 ## Materials
 
@@ -108,13 +109,15 @@ it on fire.
 | Oil      | A liquid that floats on water. Catches fire very easily and burns up quickly. |
 | Stone    | Stays where you paint it and doesn't burn. Use it to build walls and containers. Heavy: sinks in water. |
 | Wood     | Stays where you paint it. Light: floats on water. Catches fire from flames next to it, but only on its surface: fire needs air, so it eats into wood from the outside, layer by layer. Burning wood glows, sends up flames and spreads the fire. Water puts it out. |
-| Fire     | Flickers upward and burns out quickly, often leaving smoke. Sets wood and oil next to it on fire. |
+| Earth    | Stays where you paint it, like stone, but is much softer: bullets dig into it easily. Doesn't burn. |
+| Grass    | A thin layer on top of earth. Catches fire easily; the fire runs along it and leaves the earth bare. |
+| Fire     | Flickers upward and burns out quickly, often leaving smoke. Sets wood, oil and grass next to it on fire. |
 | Smoke    | Rises and drifts, bubbles up through liquids, and fades away.     |
 | Steam    | Rises like smoke. When it fades, some of it turns back into water and rains down. |
 
 ## Breaking things apart
 
-Stone and wood stay exactly where you paint them, even floating in the sky.
+Stone, wood, earth and grass stay exactly where you paint them, even floating in the sky.
 They only fall when a piece gets cut off, by shooting, erasing or burning:
 
 - A piece that is still connected to the floor, the left or right edge, or
@@ -165,7 +168,8 @@ cargo test save_map_pictures -- --ignored
 | `src/maps/mod.rs` | The maps: list, loading, shared building helpers             |
 | `src/maps/cave.rs`, `src/maps/fortress.rs` | One map each                        |
 | `src/maps/tests.rs` | Tests for the maps                                         |
-| `src/background.rs` | What's drawn behind the world: plain color or sky        |
+| `src/background/mod.rs` | What's drawn behind the world: layers that scroll at different speeds |
+| `src/background/sky.rs`, `src/background/cave.rs` | The sky with clouds, and the cave's rock walls |
 | `src/sandbox.rs`  | Sandbox mode: material picker and painting                   |
 | `src/player.rs`   | The player: running, jumping, flying, swimming, collision with the world, weight |
 | `src/weapons.rs`  | The three weapons                                            |
@@ -177,9 +181,12 @@ cargo test save_map_pictures -- --ignored
 | `src/world/liquid.rs`  | Water and oil: flowing, waves and pressure               |
 | `src/world/fire.rs`    | Fire, burning wood, and what fire does to its neighbors  |
 | `src/world/gas.rs`     | Smoke and steam                                          |
+| `src/world/look.rs`    | What cells look like: light, edges, glow                 |
 | `src/world/tests.rs`   | Tests for the simulation                                 |
 | `src/chunk.rs`    | Chunks and dirty rectangles: which areas need simulating     |
 | `src/material.rs` | The materials and their colors and properties                |
+| `src/pattern.rs`  | The materials' patterns: rock, bricks, planks, earth...      |
+| `src/noise.rs`    | Repeatable "randomness" for maps and patterns                |
 | `src/camera.rs`   | Camera position, zoom and screen/world coordinate conversion |
 
 ## Roadmap

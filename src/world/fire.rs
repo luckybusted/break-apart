@@ -42,7 +42,7 @@ const NEIGHBORS: [(i32, i32); 8] = [
 // its other files; plain `fn` would keep it private to this file.
 impl World {
     /// Sets the cell at (x, y) on fire, if it can burn: wood starts to glow,
-    /// oil turns into a long-lasting flame. Does nothing to anything else,
+    /// oil turns into a long-lasting flame, grass into a short one. Does nothing to anything else,
     /// or to a cell that can't catch fire right now (see `can_catch_fire`).
     pub fn ignite(&mut self, x: i32, y: i32) {
         if !self.can_catch_fire(x, y) {
@@ -50,6 +50,7 @@ impl World {
         }
         match self.get(x, y) {
             Some(Material::Wood) => self.transform(x, y, Material::Ember),
+            Some(Material::Grass) => self.transform(x, y, Material::Fire),
             Some(Material::Oil) => {
                 self.transform(x, y, Material::Fire);
                 let index = self.index(x, y);

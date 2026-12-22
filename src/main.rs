@@ -8,7 +8,9 @@ mod chunk;
 mod maps;
 mod material;
 mod menu;
+mod noise;
 mod particles;
+mod pattern;
 mod player;
 mod sandbox;
 mod weapons;
@@ -180,7 +182,7 @@ async fn main() {
     let mut bodies = Bodies::new(&world);
     let mut sandbox = Sandbox::new();
     let mut arsenal = Arsenal::new();
-    let backgrounds = Backgrounds::new();
+    let mut backgrounds = Backgrounds::new(WORLD_WIDTH, WORLD_HEIGHT);
     // `Option<Player>`: there's only a player in game mode.
     let mut player: Option<Player> = None;
 
@@ -260,6 +262,7 @@ async fn main() {
         if menu_open {
             unsimulated_time = 0.0;
         } else {
+            backgrounds.update(frame_time);
             unsimulated_time = (unsimulated_time + frame_time).min(step_time * 4.0);
         }
         let aim = camera.screen_to_world(mouse);
@@ -287,7 +290,7 @@ async fn main() {
         let world_corner = camera.world_to_screen(vec2(0.0, 0.0));
         let world_size = vec2(WORLD_WIDTH as f32, WORLD_HEIGHT as f32) * camera.scale();
         // The background first: it shows through the world's empty cells.
-        backgrounds.draw(background_of(mode), world_corner, world_size);
+        backgrounds.draw(background_of(mode), &camera);
         draw_texture_ex(
             &texture,
             world_corner.x,
@@ -328,7 +331,7 @@ async fn main() {
         let help = match mode {
             Some(Mode::Sandbox) => {
                 sandbox.draw(&camera, mouse);
-                "Left: paint  Right: erase  1-9: material  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  Esc: menu"
+                "Left: paint  Right: erase  1-9, 0: material  E: eraser  WASD/arrows: move  Scroll: zoom  G: chunks  C: clear  Esc: menu"
             }
             Some(Mode::Game(_)) => {
                 draw_weapon_bar(arsenal.selected);

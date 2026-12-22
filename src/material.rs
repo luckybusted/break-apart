@@ -2,6 +2,9 @@
 
 use macroquad::rand::gen_range;
 
+/// How many colors each material has.
+pub const SHADES: usize = 6;
+
 /// Every cell in the world holds exactly one of these.
 ///
 /// `#[derive(...)]` asks the compiler to write some standard code for us:
@@ -18,6 +21,10 @@ pub enum Material {
     Stone,
     /// A solid that catches fire.
     Wood,
+    /// Solid ground: holds its shape like stone, but is much softer.
+    Earth,
+    /// Grows on top of earth. Burns off quickly and leaves the earth bare.
+    Grass,
     /// A flame: rises, flickers, and burns out quickly.
     Fire,
     /// Burning wood: stays in place, burns for a long time, sends up flames.
@@ -28,18 +35,32 @@ pub enum Material {
 }
 
 impl Material {
-    /// The entries of the material picker, in order (keys 1 to 9).
+    /// The entries of the material picker, in order (the keys
+    /// are in sandbox.rs).
     /// Painting with `Empty` is the eraser.
-    pub const PICKER: [Material; 9] = [
+    pub const PICKER: [Material; 11] = [
         Material::Sand,
         Material::Water,
         Material::Oil,
         Material::Stone,
         Material::Wood,
+        Material::Earth,
+        Material::Grass,
         Material::Fire,
         Material::Smoke,
         Material::Steam,
         Material::Empty,
+    ];
+
+    /// The materials that hold together as one structure. A piece of
+    /// structure that gets cut off from everything falls as a loose object.
+    /// (Sand is solid too, but it's loose grains.)
+    pub const STRUCTURE: [Material; 5] = [
+        Material::Stone,
+        Material::Wood,
+        Material::Ember,
+        Material::Earth,
+        Material::Grass,
     ];
 
     /// The name shown in the picker.
@@ -51,6 +72,8 @@ impl Material {
             Material::Oil => "Oil",
             Material::Stone => "Stone",
             Material::Wood => "Wood",
+            Material::Earth => "Earth",
+            Material::Grass => "Grass",
             Material::Fire => "Fire",
             Material::Ember => "Burning wood",
             Material::Smoke => "Smoke",
@@ -58,38 +81,109 @@ impl Material {
         }
     }
 
-    /// Base color as [red, green, blue]. Each cell darkens this a little
-    /// (see `Cell::shade`) so surfaces don't look flat. Fire, embers, smoke
-    /// and steam also change color as they burn or fade (see `Cell::color`).
-    pub fn color(self) -> [u8; 3] {
+    /// The material's 6 fixed colors as [red, green, blue], from darkest to
+    /// lightest. Every cell uses one of these: which one comes from the
+    /// material's pattern (see pattern.rs) and the light (world/look.rs).
+    /// The dark colors lean toward blue or red and the light ones toward
+    /// yellow, which looks richer than just darkening one color.
+    pub fn palette(self) -> [[u8; 3]; SHADES] {
         match self {
-            Material::Empty => [18, 16, 24],
-            Material::Sand => [222, 190, 110],
-            Material::Water => [50, 110, 220],
-            Material::Oil => [80, 105, 35],
-            Material::Stone => [120, 118, 125],
-            Material::Wood => [125, 82, 45],
-            Material::Fire => [255, 200, 70],
-            Material::Ember => [215, 90, 30],
-            Material::Smoke => [85, 85, 90],
-            Material::Steam => [205, 210, 220],
+            Material::Empty => [[18, 16, 24]; SHADES],
+            Material::Sand => [
+                [148, 104, 62],
+                [184, 138, 78],
+                [208, 166, 94],
+                [224, 188, 112],
+                [240, 210, 138],
+                [252, 234, 176],
+            ],
+            Material::Water => [
+                [22, 48, 120],
+                [30, 66, 156],
+                [40, 88, 190],
+                [52, 110, 214],
+                [96, 164, 236],
+                [190, 230, 250],
+            ],
+            Material::Oil => [
+                [28, 30, 22],
+                [42, 46, 26],
+                [58, 64, 30],
+                [78, 84, 36],
+                [112, 114, 48],
+                [170, 164, 84],
+            ],
+            Material::Stone => [
+                [38, 36, 52],
+                [62, 60, 78],
+                [86, 86, 102],
+                [110, 112, 126],
+                [138, 142, 152],
+                [176, 182, 186],
+            ],
+            Material::Wood => [
+                [52, 30, 30],
+                [84, 50, 36],
+                [112, 70, 42],
+                [142, 92, 52],
+                [174, 120, 68],
+                [212, 162, 98],
+            ],
+            Material::Earth => [
+                [48, 30, 32],
+                [74, 46, 38],
+                [98, 62, 44],
+                [122, 80, 52],
+                [150, 104, 66],
+                [184, 138, 88],
+            ],
+            Material::Grass => [
+                [22, 56, 44],
+                [34, 84, 48],
+                [50, 112, 50],
+                [78, 142, 54],
+                [120, 176, 62],
+                [176, 214, 92],
+            ],
+            Material::Fire => [
+                [140, 30, 30],
+                [196, 52, 30],
+                [232, 92, 32],
+                [250, 146, 44],
+                [255, 200, 76],
+                [255, 240, 160],
+            ],
+            Material::Ember => [
+                [88, 28, 30],
+                [140, 40, 30],
+                [184, 62, 30],
+                [216, 92, 34],
+                [244, 140, 48],
+                [255, 200, 90],
+            ],
+            Material::Smoke => [
+                [48, 46, 56],
+                [60, 58, 68],
+                [72, 70, 80],
+                [86, 84, 94],
+                [100, 98, 108],
+                [116, 114, 124],
+            ],
+            Material::Steam => [
+                [150, 160, 180],
+                [168, 178, 196],
+                [186, 196, 212],
+                [204, 212, 224],
+                [220, 228, 236],
+                [238, 244, 248],
+            ],
         }
     }
 
-    /// How much random darkening a freshly painted cell gets (0 = none).
-    pub fn shade_range(self) -> u8 {
-        match self {
-            Material::Empty => 0,
-            Material::Sand => 40,
-            Material::Water => 15,
-            Material::Oil => 15,
-            Material::Stone => 30,
-            Material::Wood => 25,
-            Material::Fire => 60,
-            Material::Ember => 40,
-            Material::Smoke => 15,
-            Material::Steam => 15,
-        }
+    /// The material's typical color, for things drawn in one color (the
+    /// picker's swatches, flying chips and drops).
+    pub fn color(self) -> [u8; 3] {
+        self.palette()[3]
     }
 
     /// How many steps a fresh cell lasts, for things that burn out or fade
@@ -117,7 +211,11 @@ impl Material {
             Material::Oil => 1,
             Material::Water => 2,
             Material::Sand => 3,
-            Material::Stone | Material::Wood | Material::Ember => 100,
+            Material::Stone
+            | Material::Wood
+            | Material::Ember
+            | Material::Earth
+            | Material::Grass => 100,
         }
     }
 
@@ -131,11 +229,9 @@ impl Material {
         matches!(self, Material::Fire | Material::Smoke | Material::Steam)
     }
 
-    /// Materials that hold together as one structure: stone, wood and
-    /// burning wood. A piece of structure that gets cut off from everything
-    /// falls as a loose object. (Sand is solid too, but it's loose grains.)
+    /// Part of a structure that holds together (see `STRUCTURE`).
     pub fn is_structure(self) -> bool {
-        matches!(self, Material::Stone | Material::Wood | Material::Ember)
+        Material::STRUCTURE.contains(&self)
     }
 
     /// The weight of one cell of a loose object, or of the liquid it floats
@@ -145,6 +241,8 @@ impl Material {
             Material::Stone => 2.5,
             Material::Wood => 0.55,
             Material::Ember => 0.45,
+            Material::Earth => 1.6,
+            Material::Grass => 0.8,
             Material::Water => 1.0,
             Material::Oil => 0.8,
             _ => 0.0,
@@ -153,18 +251,15 @@ impl Material {
 
     /// Solid things: the player stands on them and bullets break them.
     pub fn is_solid(self) -> bool {
-        matches!(
-            self,
-            Material::Sand | Material::Stone | Material::Wood | Material::Ember
-        )
+        self == Material::Sand || self.is_structure()
     }
 
     /// How hard a solid is to shoot through: a bullet loses this much of
     /// its power for every cell it breaks. 0 for things that aren't solid.
     pub fn hardness(self) -> f32 {
         match self {
-            Material::Sand => 1.0,
-            Material::Ember => 2.0,
+            Material::Sand | Material::Grass => 1.0,
+            Material::Ember | Material::Earth => 2.0,
             Material::Wood => 3.0,
             Material::Stone => 6.0,
             _ => 0.0,
@@ -202,6 +297,7 @@ impl Material {
         match self {
             Material::Wood => 0.03,
             Material::Oil => 0.3,
+            Material::Grass => 0.15,
             _ => 0.0,
         }
     }

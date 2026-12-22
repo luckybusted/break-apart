@@ -1,4 +1,5 @@
 use super::*;
+use crate::background;
 use crate::bodies::Bodies;
 use crate::particles::Particles;
 use crate::player;
@@ -118,18 +119,12 @@ fn save_map_pictures() {
         let mut image = Image::gen_image_color(WIDTH as u16, HEIGHT as u16, BLACK);
         world.draw_to_image(&mut image);
         let pixels = image.get_image_data_mut();
-        for (i, pixel) in pixels.iter_mut().enumerate() {
+        // The background as it looks when the player has just started.
+        let size = vec2(WIDTH as f32, HEIGHT as f32);
+        let behind = background::as_pixels(map.background(), size, spawn, 0.0);
+        for (pixel, [r, g, b]) in pixels.iter_mut().zip(behind) {
             if pixel[3] == 0 {
-                let y = (i / WIDTH) as f32 / HEIGHT as f32;
-                *pixel = match map.background() {
-                    Background::Plain([r, g, b]) => [r, g, b, 255],
-                    Background::Sky => [
-                        (70.0 + 170.0 * y) as u8,
-                        (130.0 + 115.0 * y) as u8,
-                        (215.0 + 35.0 * y) as u8,
-                        255,
-                    ],
-                };
+                *pixel = [r, g, b, 255];
             }
         }
         // Mark the spawn point in red.

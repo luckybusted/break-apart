@@ -434,7 +434,7 @@ fn gas_bubbles_up_through_water() {
     world.set(5, 29, Material::Water); // already water, does nothing
     // Replace one water cell at the bottom with smoke.
     let index = world.index(5, 29);
-    world.cells[index] = Cell::new(Material::Smoke);
+    world.cells[index] = Cell::new(Material::Smoke, 0, 0);
     world.wake_around(5, 29);
     run_until(&mut world, 200, |w| {
         rows_of(w, Material::Smoke).first().is_some_and(|&y| y < 15)
@@ -535,4 +535,69 @@ fn water_puts_out_a_burning_block() {
     // Only the top layer or so burned away.
     let wood = count(&world, Material::Wood);
     assert!(wood >= 170, "only {wood} of 200 wood cells left");
+}
+
+/// Sets a whole row of a small world to `material`.
+fn fill_row(world: &mut World, y: i32, material: Material) {
+    for x in 0..world.width as i32 {
+        world.set(x, y, material);
+    }
+}
+
+#[test]
+fn grass_burns_off_and_leaves_bare_earth() {
+    let mut world = World::new(40, 20);
+    for y in 9..=11 {
+        fill_row(&mut world, y, Material::Grass);
+    }
+    fill_row(&mut world, 12, Material::Earth);
+    // Lit at one end. Chance decides how far one fire gets, so whatever is
+    // still standing at the left is lit again now and then.
+    for step in 0..6000 {
+        if step % 200 == 0
+            && let Some(x) =
+                (0..40).find(|&x| (9..=11).any(|y| world.get(x, y) == Some(Material::Grass)))
+        {
+            for y in 9..=11 {
+                world.ignite(x, y);
+            }
+        }
+        world.update();
+    }
+    for x in 0..40 {
+        for y in 9..=11 {
+            assert_ne!(world.get(x, y), Some(Material::Grass), "({x}, {y})");
+        }
+        assert_eq!(world.get(x, 12), Some(Material::Earth));
+    }
+}
+
+#[test]
+fn solids_are_lit_from_above() {
+    let mut world = World::new(20, 20);
+    for y in 8..=12 {
+        fill_row(&mut world, y, Material::Stone);
+    }
+    let brightness = |y: i32| {
+        (0..20)
+            .map(|x| {
+                world.color_at(x, y)[..3]
+                    .iter()
+                    .map(|&c| c as u32)
+                    .sum::<u32>()
+            })
+            .sum::<u32>()
+    };
+    assert!(brightness(8) > brightness(10), "the top edge is lighter");
+    assert!(brightness(12) < brightness(10), "the bottom edge is darker");
+}
+
+#[test]
+fn wood_keeps_its_grain_when_it_burns_and_is_put_out() {
+    let mut world = World::new(20, 20);
+    world.set_shaded(5, 5, Material::Wood, 4);
+    world.ignite(5, 5);
+    assert_eq!(world.get(5, 5), Some(Material::Ember));
+    world.transform(5, 5, Material::Wood);
+    assert_eq!(world.cell(5, 5).unwrap().shade, 4);
 }

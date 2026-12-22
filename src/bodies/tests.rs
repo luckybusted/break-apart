@@ -323,3 +323,17 @@ fn standing_on_a_floating_plank_pushes_it_down() {
         player.pos.y
     );
 }
+
+#[test]
+fn a_cut_off_clump_of_earth_and_grass_falls_as_one_piece() {
+    let (mut world, mut bodies, mut particles) = setup();
+    // Earth hanging from the ceiling by a thin neck, with grass on top.
+    fill(&mut world, (50, 0), (52, 20), Material::Earth);
+    fill(&mut world, (40, 21), (62, 21), Material::Grass);
+    fill(&mut world, (40, 22), (62, 30), Material::Earth);
+    fill(&mut world, (50, 10), (52, 10), Material::Empty); // cut the neck
+    run(&mut world, &mut bodies, &mut particles, 200);
+    assert_eq!(bodies.len(), 1);
+    // It landed on the floor of the world.
+    assert!((0..120).any(|x| world.get(x, 79) == Some(Material::Earth)));
+}

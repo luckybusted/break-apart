@@ -5,20 +5,23 @@ use macroquad::rand::gen_range;
 
 use crate::chunk::{CHUNK_SIZE, CellRect, Chunk};
 use crate::material::Material;
+use crate::pattern;
 
 // The simulation rules, one file per topic (in the world/ folder).
 mod falling;
 mod fire;
 mod gas;
 mod liquid;
+mod look;
 mod sand;
 
 /// One pixel of the world.
 #[derive(Clone, Copy)]
 pub struct Cell {
     pub material: Material,
-    /// Random darkening, picked once when the cell is painted.
-    /// It travels with the cell when it moves, so you can see grains tumble.
+    /// Which of its material's 6 colors it has, 0 (darkest) to 5. Comes
+    /// from the material's pattern when the cell is created (see pattern.rs)
+    /// and travels with the cell, so a falling plank keeps its grain.
     pub shade: u8,
     /// The step number in which this cell last moved. Used so a cell that
     /// already moved this step (e.g. sideways, into a spot we haven't
@@ -54,11 +57,12 @@ impl Cell {
         body: 0,
     };
 
-    /// A fresh cell of `material`, with a random shade and lifetime.
-    fn new(material: Material) -> Cell {
+    /// A fresh cell of `material` for the spot (x, y), with its shade from
+    /// the material's pattern and a random lifetime.
+    fn new(material: Material, x: i32, y: i32) -> Cell {
         Cell {
             material,
-            shade: gen_range(0, material.shade_range() + 1),
+            shade: pattern::shade_at(material, x, y),
             last_moved: 0,
             velocity: 0.0,
             flow: random_direction() as i8,
@@ -74,45 +78,10 @@ impl Cell {
         self.material.is_solid() && self.body == 0
     }
 
-    /// Part of a static structure: stone, wood or burning wood that isn't
-    /// part of a loose object.
+    /// Part of a static structure (see `Material::STRUCTURE`): not part of
+    /// a loose object.
     pub fn is_static_structure(self) -> bool {
         self.material.is_structure() && self.body == 0
-    }
-
-    /// The cell's on-screen color as [red, green, blue, alpha]. Empty space
-    /// is fully see-through (alpha 0), so the background drawn behind the
-    /// world shows there.
-    fn color(self) -> [u8; 4] {
-        // `saturating_sub` stops at 0 instead of wrapping around.
-        let darken = |[r, g, b]: [u8; 3], amount: u8| {
-            [
-                r.saturating_sub(amount),
-                g.saturating_sub(amount),
-                b.saturating_sub(amount),
-                255,
-            ]
-        };
-        // Changes every step as `life` counts down: makes fire flicker.
-        let flicker = ((self.life as u32 * 37 + self.shade as u32) % 60) as u8;
-        match self.material {
-            Material::Empty => [0, 0, 0, 0],
-            // Young flames are bright yellow, dying ones dark red.
-            Material::Fire => {
-                let heat = (self.life as f32 / 40.0).min(1.0);
-                let red_to_yellow = [255, (60.0 + 160.0 * heat) as u8, (20.0 + 60.0 * heat) as u8];
-                darken(red_to_yellow, flicker)
-            }
-            Material::Ember => darken(self.material.color(), flicker),
-            // Smoke and steam fade into the background as they run out:
-            // they get more see-through.
-            Material::Smoke | Material::Steam => {
-                let strength = (self.life as f32 / 100.0).min(1.0);
-                let [r, g, b, _] = darken(self.material.color(), self.shade);
-                [r, g, b, (strength * 255.0) as u8]
-            }
-            _ => darken(self.material.color(), self.shade),
-        }
     }
 }
 
@@ -131,7 +100,7 @@ pub struct World {
     /// stops being solid. The loose objects' physics uses it to know when
     /// to rebuild the shape of the ground (see bodies.rs).
     solid_versions: Vec<u32>,
-    /// Cells of static structure (stone, wood) that were destroyed since
+    /// Cells of static structure (stone, wood, earth) that were destroyed since
     /// bodies.rs last looked. It checks whether that cut a piece off.
     pub removed_structure: Vec<(i32, i32)>,
     /// Bullets that hit loose objects since bodies.rs last looked: which
@@ -203,7 +172,7 @@ impl World {
         if self.get(x, y).is_none_or(|current| current == material) {
             return;
         }
-        self.replace(x, y, Cell::new(material));
+        self.replace(x, y, Cell::new(material, x, y));
     }
 
     /// Writes `new` into (x, y), and keeps track of what that changes.
@@ -274,27 +243,27 @@ impl World {
     /// it isn't updated a second time in the same step.
     fn transform(&mut self, x: i32, y: i32, material: Material) {
         let old = self.cells[self.index(x, y)];
-        // Wood of a loose object that catches fire stays part of it.
-        let body = if old.material.is_structure() && material.is_structure() {
-            old.body
-        } else {
-            0
-        };
-        let new = Cell {
+        let mut new = Cell {
             last_moved: self.step,
-            body,
-            ..Cell::new(material)
+            ..Cell::new(material, x, y)
         };
+        // Wood that catches fire (or is put out) keeps its grain, and stays
+        // part of its loose object.
+        if old.material.is_structure() && material.is_structure() {
+            new.body = old.body;
+            new.shade = old.shade;
+        }
         self.replace(x, y, new);
     }
 
-    /// Like `set`, but with a chosen shade (darkening) instead of a random
-    /// one. The maps use it to give rock a texture.
+    /// Like `set`, but with a chosen shade instead of the one from the
+    /// material's usual pattern. The maps use it for brick walls and for
+    /// planks that stand upright.
     pub fn set_shaded(&mut self, x: i32, y: i32, material: Material, shade: u8) {
         if self.in_bounds(x, y) {
             let new = Cell {
                 shade,
-                ..Cell::new(material)
+                ..Cell::new(material, x, y)
             };
             self.replace(x, y, new);
         }
@@ -471,7 +440,11 @@ impl World {
             Material::Ember => self.update_ember(x, y),
             Material::Smoke | Material::Steam => self.update_gas(x, y),
             // These never change on their own.
-            Material::Empty | Material::Stone | Material::Wood => {}
+            Material::Empty
+            | Material::Stone
+            | Material::Wood
+            | Material::Earth
+            | Material::Grass => {}
         }
     }
 
@@ -577,7 +550,7 @@ impl World {
             for y in bounds.min_y..=bounds.max_y {
                 for x in bounds.min_x..=bounds.max_x {
                     let index = self.index(x, y);
-                    pixels[index] = self.cells[index].color();
+                    pixels[index] = self.color_at(x, y);
                 }
             }
         }

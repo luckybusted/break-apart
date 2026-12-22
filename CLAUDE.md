@@ -17,7 +17,7 @@ sandbox mode where you paint materials and destroy things.
 
 ## Architecture
 1. **Cell grid:** one flat array; each cell holds a material ID plus a little state
-   (color variation, later temperature/lifetime). Update from the bottom row up and
+   (pattern shade, velocity, lifetime). Update from the bottom row up and
    alternate left/right scan direction each frame, so nothing drifts to one side.
    - Falling cells have a velocity (gravity, random rounding, slight air drift), so
      clumps loosen into single grains instead of falling as blocks.
@@ -30,6 +30,9 @@ sandbox mode where you paint materials and destroy things.
    - Stone, wood: static. Wood catches fire and becomes an ember (burning wood).
      Only flammable cells touching air (empty or gas) catch fire, so wood burns
      from the outside in and water can always reach the burning part.
+   - Earth: static like stone but soft (hardness 2). Grass: thin, static, burns
+     straight to flames and leaves the earth bare. All materials that hold
+     together are listed in `Material::STRUCTURE`.
    - Gases (smoke, steam, and flames, which count as gas) rise and pass through
      liquids; falling things pass through them. Fire, embers, smoke and steam
      have a `life` that counts down; then they turn into smoke / nothing (steam
@@ -38,7 +41,18 @@ sandbox mode where you paint materials and destroy things.
    - Code: `src/world/mod.rs` holds the grid and moving cells; one file per topic
      (falling, sand, liquid, fire, gas) plus `tests.rs`.
 2. **Rendering:** write the grid into one image/texture each frame and draw it scaled
-   up with nearest-neighbor filtering for the pixel look.
+   up with nearest-neighbor filtering for the pixel look. The look is all code,
+   no image files:
+   - `Material::palette`: 6 fixed colors per material, dark to light.
+   - `src/pattern.rs`: which of the 6 a cell gets, by position (rock, bricks,
+     planks, earth...). Stored in `Cell::shade` when the cell is created and
+     carried along, so moving objects keep their pattern. Liquids look it up
+     by position on each draw instead. In maps, `fill` lines planks up with
+     the rectangle's long side and makes stone a brick wall.
+   - `src/world/look.rs`: light edge below air, dark edge above air, surface
+     line on liquids, fire/ember colors by `life`, blades of grass (drawn
+     only). It may only look at direct neighbors, or chunk borders go stale.
+   - `src/noise.rs`: `hash` and `noise`, the same for the same position.
 3. **Chunks** (64×64) with dirty rectangles: only cells near recent changes are
    simulated; when water moves, its whole row and the row above are woken, because
    water reacts to changes far along the surface. Camera with pan/zoom.
@@ -78,16 +92,21 @@ sandbox mode where you paint materials and destroy things.
    Sandbox; map picker; pause menu on Esc: Resume / Restart / Main menu).
    `Mode` is `Sandbox` or `Game(Map)`. Sandbox starts with an empty world.
    Maps (`src/maps/`, one file each: `cave.rs`, `fortress.rs`) are built in
-   code and fixed: the only "randomness" is `noise`, which is the same for
-   the same position. `Map::build` returns the spawn point and clears
+   code and fixed: the only "randomness" is `src/noise.rs`, which is the
+   same for the same position. `Map::build` returns the spawn point and clears
    `removed_structure`, so building isn't treated as cuts. Pools are filled
    with `fill_pool` (all connected empty space below a level), so they're at
    rest. Every wood structure must touch stone that reaches a world edge,
    or it isn't held. `cargo test save_map_pictures -- --ignored` writes
    PNGs of the maps into `target/`.
-7. **Backgrounds** (`src/background.rs`): empty cells are drawn
-   transparent (smoke/steam fade by alpha); behind the world is a plain
-   color (sandbox, dark cave) or a sky gradient (fortress).
+7. **Backgrounds** (`src/background/`): empty cells are drawn
+   transparent (smoke/steam fade by alpha). Behind the world is a plain color
+   (sandbox) or a stack of `Layer` pictures made in code at startup
+   (`sky.rs`: dithered bands and two drifting cloud layers; `cave.rs`: a dim
+   wall with openings and dripstones, a darker one behind). Each layer has a
+   `speed` (parallax: 1 = moves with the world, 0 = stands still) and is
+   clipped to the world. Pictures that don't repeat must be `covering_size`.
+   `as_pixels` (tests only) puts the same layers into the map pictures.
 8. **Later:** heat/temperature, explosions.
 
 ## Roadmap
@@ -109,8 +128,18 @@ sandbox mode where you paint materials and destroy things.
       lags behind its movement, a row at a time. Oil and thicker pieces settle.
 - [x] Add weight to the player: pushes liquids aside, floats in water,
       sinks in oil, presses loose objects down.
+- [ ] The test `standing_on_a_floating_plank_pushes_it_down` fails about 1 run
+      in 10 (chance in the water simulation; maybe the bobbing above).
 - [ ] The player doesn't ride along on a moving loose object (a drifting
       plank moves away under their feet).
+- [ ] **Graphics: retro pixel-art look.** Decided: everything drawn in code
+      (no image files), a rich palette close to 16-bit (6 shades per
+      material), earth is solid like stone, grass burns and leaves bare earth.
+  - [x] Material patterns, light and dark edges, bright liquid surface, earth
+        and grass (see Architecture 2).
+  - [x] Backgrounds in layers (parallax): clouds behind the fortress, dim
+        rock walls in the cave (see Architecture 7).
+  - [ ] Maybe a more detailed player figure.
 
 ## Reference
 Petri Purho's GDC 2019 talk "Exploring the Tech and Design of Noita" explains these

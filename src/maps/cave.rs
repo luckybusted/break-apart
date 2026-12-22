@@ -11,8 +11,10 @@
 
 use macroquad::prelude::{Vec2, vec2};
 
-use super::{fill_pool, floor_below, noise};
-use crate::material::Material::{self, Empty, Oil, Sand, Stone, Water, Wood};
+use super::{fill_pool, floor_below};
+use crate::material::Material::{Empty, Oil, Sand, Stone, Water, Wood};
+use crate::noise::noise;
+use crate::pattern;
 use crate::world::World;
 
 /// A chamber: an ellipse with its middle at (x, y) and radii rx and ry.
@@ -105,10 +107,8 @@ const TUNNELS: [Tunnel; 6] = [
 /// How far rough edges reach in and out, as a share of the shape's size.
 const ROUGHNESS: f32 = 0.3;
 
-/// Seeds for `noise`: a different one for each use, so they don't line up.
+/// The seed for the `noise` of the rough edges.
 const EDGE_SEED: u32 = 1;
-const SHADE_SEED: u32 = 2;
-const GRAIN_SEED: u32 = 3;
 
 pub fn build(world: &mut World) -> Vec2 {
     let (width, height) = (world.width as i32, world.height as i32);
@@ -126,7 +126,7 @@ pub fn build(world: &mut World) -> Vec2 {
     for y in 0..height {
         for x in 0..width {
             if !open[(y * width + x) as usize] {
-                world.set_shaded(x, y, Stone, rock_shade(x, y));
+                world.set(x, y, Stone);
             }
         }
     }
@@ -149,13 +149,6 @@ pub fn build(world: &mut World) -> Vec2 {
     support(world, 340, 462);
 
     floor_below(world, A.x, A.y)
-}
-
-/// Rock is darker in some places than in others, and grainy.
-fn rock_shade(x: i32, y: i32) -> u8 {
-    let blotches = noise(x, y, 24, SHADE_SEED);
-    let grain = noise(x, y, 4, GRAIN_SEED);
-    (15.0 + blotches * 40.0 + grain * 20.0) as u8
 }
 
 /// How far the rough edge at (x, y) is pushed out (positive) or in
@@ -241,7 +234,7 @@ fn sand_pocket(world: &mut World, (cx, cy): (i32, i32), (rx, ry): (i32, i32)) {
 fn walkway(world: &mut World, left: i32, right: i32, y: i32) {
     for wy in y..y + 4 {
         for wx in left..=right {
-            fill_empty(world, wx, wy, Wood);
+            fill_empty(world, wx, wy, pattern::planks(wx - left, wy - y));
         }
     }
     for post_x in (left..=right - 3).step_by(60).chain([right - 3]) {
@@ -251,7 +244,7 @@ fn walkway(world: &mut World, left: i32, right: i32, y: i32) {
                 .get(px, py)
                 .is_some_and(|m| m == Empty || m.is_liquid())
             {
-                world.set(px, py, Wood);
+                world.set_shaded(px, py, Wood, pattern::planks(py, px - post_x));
                 py += 1;
             }
         }
@@ -268,7 +261,7 @@ fn support(world: &mut World, x: i32, y: i32) {
     // The beam: 3 thick, 21 wide, right under the ceiling.
     for by in ceiling..ceiling + 3 {
         for bx in x - 10..=x + 10 {
-            fill_empty(world, bx, by, Wood);
+            fill_empty(world, bx, by, pattern::planks(bx - x, by - ceiling));
         }
     }
     // The posts: 3 wide, from under the beam down to the floor.
@@ -276,16 +269,16 @@ fn support(world: &mut World, x: i32, y: i32) {
         for px in post_x..post_x + 3 {
             let mut py = ceiling + 3;
             while world.get(px, py) == Some(Empty) {
-                world.set(px, py, Wood);
+                world.set_shaded(px, py, Wood, pattern::planks(py, px - post_x));
                 py += 1;
             }
         }
     }
 }
 
-/// Puts `material` at (x, y) if that cell is empty.
-fn fill_empty(world: &mut World, x: i32, y: i32, material: Material) {
+/// Puts wood with this shade at (x, y) if that cell is empty.
+fn fill_empty(world: &mut World, x: i32, y: i32, shade: u8) {
     if world.get(x, y) == Some(Empty) {
-        world.set(x, y, material);
+        world.set_shaded(x, y, Wood, shade);
     }
 }

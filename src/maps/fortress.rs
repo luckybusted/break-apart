@@ -1,5 +1,5 @@
 //! The wooden fortress: two towers joined by a hall, with a keep on the
-//! roof, standing on a stone foundation under the open sky. A water moat
+//! roof, standing on a stone foundation on grassy hills under the open sky. A water moat
 //! with a drawbridge lies in front of it, and two barrels of oil stand in
 //! the hall.
 //!
@@ -12,7 +12,8 @@
 use macroquad::prelude::Vec2;
 
 use super::{fill, fill_pool, floor_below};
-use crate::material::Material::{Empty, Oil, Sand, Stone, Water, Wood};
+use crate::material::Material::{Earth, Empty, Grass, Oil, Stone, Water, Wood};
+use crate::noise::{hash, noise};
 use crate::world::World;
 
 /// The top of the flat ground the fortress stands on.
@@ -46,8 +47,13 @@ const MOAT_LEFT: i32 = 320;
 const MOAT_RIGHT: i32 = 371;
 const MOAT_DEPTH: i32 = 34;
 
-/// The ground is sandy away from the fortress and the moat.
-const SAND_DEPTH: i32 = 4;
+/// How deep the earth goes before the rock starts (about: the border is
+/// uneven).
+const EARTH_DEPTH: i32 = 30;
+
+/// Seeds for the depth of the grass and the earth.
+const GRASS_SEED: u32 = 21;
+const EARTH_SEED: u32 = 22;
 
 /// Where the player starts (column).
 const SPAWN_X: i32 = 150;
@@ -71,19 +77,24 @@ pub fn build(world: &mut World) -> Vec2 {
     floor_below(world, SPAWN_X, 0)
 }
 
-/// Gentle hills of stone with a layer of sand, flat where the fortress and
-/// the moat are.
+/// Gentle hills of earth on rock, with grass growing on top. They're flat
+/// where the fortress and the moat are.
 fn build_ground(world: &mut World) {
     let (width, height) = (world.width as i32, world.height as i32);
     for x in 0..width {
         let top = ground_top(x);
-        // Not between the moat and the fortress, nor close to them.
-        let sandy = !(MOAT_LEFT - 20..=RIGHT + 20).contains(&x);
+        // No grass under the foundation (it starts with the steps).
+        let grass_depth = if (LEFT - 16..=RIGHT + 4).contains(&x) {
+            0
+        } else {
+            2 + (hash(x, 0, GRASS_SEED) * 3.0) as i32 // 2 to 4
+        };
+        let earth_depth = EARTH_DEPTH + (noise(x, 0, 30, EARTH_SEED) * 24.0) as i32 - 12;
         for y in top..height {
-            let material = if sandy && y < top + SAND_DEPTH {
-                Sand
-            } else {
-                Stone
+            let material = match y - top {
+                depth if depth < grass_depth => Grass,
+                depth if depth < earth_depth => Earth,
+                _ => Stone,
             };
             world.set(x, y, material);
         }

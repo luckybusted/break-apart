@@ -50,6 +50,11 @@ impl Camera {
         camera
     }
 
+    /// The point of the world (in cells) in the middle of the screen.
+    pub fn center(&self) -> Vec2 {
+        self.center
+    }
+
     /// Screen points per cell.
     pub fn scale(&self) -> f32 {
         ZOOM_LEVELS[self.zoom_level] / screen_dpi_scale()
