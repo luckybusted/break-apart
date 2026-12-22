@@ -266,7 +266,7 @@ async fn main() {
         while unsimulated_time >= step_time {
             // `if let Some(p) = &mut player` = "if there is a player, call it p".
             if playing && let Some(p) = &mut player {
-                p.update(&world, &read_player_input(aim));
+                p.update(&mut world, &read_player_input(aim));
                 let trigger = is_mouse_button_down(MouseButton::Left) && !mouse_held_from_menu;
                 arsenal.update(trigger, p.muzzle(), p.aim_direction(), &mut particles);
             }
@@ -310,7 +310,7 @@ async fn main() {
         );
 
         if let Some(p) = &player {
-            p.draw(&camera, arsenal.selected.color());
+            p.draw(&camera, &world, arsenal.selected.color());
         }
         particles.draw(&camera);
 

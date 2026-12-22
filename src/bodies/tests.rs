@@ -262,3 +262,64 @@ fn spinning_wood_settles_in_water() {
     let tilt = angle.sin().abs();
     assert!(tilt < 0.05, "tilted, at angle {angle}");
 }
+
+#[test]
+fn standing_on_a_floating_plank_pushes_it_down() {
+    use crate::player::{Player, PlayerInput};
+
+    let (mut world, mut bodies, mut particles) = setup();
+    fill(&mut world, (0, 40), (119, 79), Material::Water);
+    make_object(
+        &mut world,
+        &mut bodies,
+        &mut particles,
+        (40, 28),
+        (79, 33),
+        Material::Wood,
+    );
+    run(&mut world, &mut bodies, &mut particles, 400);
+    // How deep the plank is in the water: its middle's y below the surface
+    // (which rises as the plank sinks, so measure from there).
+    let depth = |bodies: &Bodies| {
+        let body = &bodies.list[0];
+        let y = bodies.physics.bodies[body.handle].translation().y;
+        y - body.surface.expect("the plank should be in water")
+    };
+    let alone = depth(&bodies);
+
+    // Put the player on top of it, in the middle.
+    let top = bodies.list[0].stamped.iter().map(|s| s.1).min().unwrap();
+    let mut player = Player::new(vec2(60.0, top as f32));
+    let stand = PlayerInput {
+        left: false,
+        right: false,
+        jump: false,
+        fly: false,
+        aim: vec2(100.0, 0.0),
+    };
+    for _ in 0..600 {
+        player.update(&mut world, &stand);
+        particles.update(&mut world);
+        world.update();
+        bodies.update(&mut world, &mut particles);
+    }
+    assert_eq!(bodies.len(), 1);
+    let loaded = depth(&bodies);
+    // 40 x 6 cells of wood carry 240 x (1 - 0.55) = 108 cells of water's
+    // weight more than their own; the player weighs 51, so the plank
+    // sinks about 51 / 40 = 1.3 rows deeper (and still floats).
+    assert!(
+        loaded > alone + 0.8 && loaded < alone + 2.5,
+        "the plank was {alone} deep, with the player on it {loaded}"
+    );
+    let rigid_body = &bodies.physics.bodies[bodies.list[0].handle];
+    assert!(
+        rigid_body.rotation().angle().sin().abs() < 0.05,
+        "tipped over"
+    );
+    assert!(
+        (player.pos.y - (top as f32 + 1.3)).abs() < 1.5,
+        "the player should be on the plank, at y = {}",
+        player.pos.y
+    );
+}

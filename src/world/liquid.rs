@@ -4,6 +4,7 @@ use macroquad::rand::gen_range;
 
 use super::World;
 use crate::chunk::CellRect;
+use crate::material::Material;
 
 /// The most water can slide sideways in one step.
 /// Higher = water levels out faster.
@@ -35,6 +36,24 @@ const PRESSURE_REACH: i32 = 512;
 /// point per step. See `level_out`.
 const LEVEL_MOVES_PER_STEP: usize = 3;
 
+/// How many columns on each side of something are checked to find the
+/// level of the liquid it's in. See `liquid_beside`.
+const LIQUID_SIDE_COLUMNS: i32 = 3;
+
+/// What `liquid_in_column` found in one column.
+struct LiquidColumn {
+    /// The y of the surface: the top edge of the highest liquid cell.
+    surface: f32,
+    /// The liquid's average weight.
+    weight: f32,
+    /// True if the liquid ends under something solid.
+    covered: bool,
+}
+
+/// Liquid that something pushes aside (a loose object or the player) rises
+/// this far (in columns) beside it. See `surface_spot`.
+const POUR_REACH: i32 = 8;
+
 // `pub(super)` makes a method visible to the parent module (`world`) and
 // its other files; plain `fn` would keep it private to this file.
 impl World {
@@ -49,7 +68,8 @@ impl World {
             self.rise(x, y);
             return;
         }
-        if self.is_open(x, y + 1) {
+        let liquid = self.cells[index].material;
+        if self.is_open_for(liquid, x, y + 1) {
             self.fall(x, y);
             return;
         }
@@ -58,7 +78,7 @@ impl World {
         self.blocked(x, y);
         let landed = self.cells[index].velocity == 0.0;
         if landed && impact >= SPLASH_SPEED {
-            let room_above = self.is_open(x, y - 1);
+            let room_above = self.is_open_for(liquid, x, y - 1);
             if room_above && gen_range(0.0, 1.0) < SPLASH_BOUNCE_CHANCE {
                 self.cells[index].velocity = -impact * SPLASH_BOUNCE;
                 self.wake_around(x, y);
@@ -129,7 +149,7 @@ impl World {
         let flow = self.cells[self.index(x, y)].flow as i32;
         let Some(out) = [flow, -flow]
             .into_iter()
-            .find(|&dir| self.is_open(x + dir, y))
+            .find(|&dir| self.is_open_for(liquid, x + dir, y))
         else {
             return; // not at an edge
         };
@@ -140,7 +160,7 @@ impl World {
         let inward = -out;
         let mut edge_x = x;
         for _ in 0..LEVEL_MOVES_PER_STEP {
-            if !self.is_open(edge_x + out, y) {
+            if !self.is_open_for(liquid, edge_x + out, y) {
                 return;
             }
             let (mut top_x, mut top_y) = (edge_x, y);
@@ -180,6 +200,102 @@ impl World {
             }
         }
         (distance.min(WATER_SPREAD), false)
+    }
+
+    /// The liquid beside something (a loose object or the player) that
+    /// covers the columns `left` to `right` and the rows `top` to `bottom`,
+    /// if any: the y of its surface (the top edge of the highest liquid
+    /// cell) and its weight. Looks at a few columns on each side and
+    /// averages them, so liquid just pushed aside on one side hardly changes
+    /// the level.
+    ///
+    /// A column where the liquid ends under something solid (a floating
+    /// plank, a ceiling) doesn't show where the surface is, so those only
+    /// count if no column shows open liquid (in a flooded tunnel).
+    pub fn liquid_beside(
+        &self,
+        left: i32,
+        right: i32,
+        top: i32,
+        bottom: i32,
+    ) -> Option<(f32, f32)> {
+        let columns =
+            (left - LIQUID_SIDE_COLUMNS..left).chain(right + 1..=right + LIQUID_SIDE_COLUMNS);
+        let found: Vec<LiquidColumn> = columns
+            .filter_map(|x| self.liquid_in_column(x, top, bottom))
+            .collect();
+        let open: Vec<&LiquidColumn> = found.iter().filter(|c| !c.covered).collect();
+        let counted: Vec<&LiquidColumn> = if open.is_empty() {
+            found.iter().collect()
+        } else {
+            open
+        };
+        if counted.is_empty() {
+            return None;
+        }
+        let n = counted.len() as f32;
+        let surface = counted.iter().map(|c| c.surface).sum::<f32>() / n;
+        let weight = counted.iter().map(|c| c.weight).sum::<f32>() / n;
+        Some((surface, weight))
+    }
+
+    /// Looks up column x from row `bottom` toward row `top`, for liquid.
+    /// Solid cells at the bottom (ground beside the object) are skipped. If
+    /// it then finds empty space, there's no liquid on this side (a drop
+    /// falling past doesn't count). If it finds liquid, it follows it up to
+    /// its surface (oil floating on water gives a weight in between).
+    fn liquid_in_column(&self, x: i32, top: i32, bottom: i32) -> Option<LiquidColumn> {
+        let mut y = bottom;
+        while y >= top && self.get(x, y).is_some_and(|m| m.is_solid()) {
+            y -= 1;
+        }
+        if y < top || !self.get(x, y).is_some_and(|m| m.is_liquid()) {
+            return None;
+        }
+        let (mut weight_sum, mut count) = (0.0, 0);
+        // Liquid more than 2 rows above the top covers it completely either
+        // way, so stop looking there.
+        while y >= top - 2 {
+            match self.get(x, y) {
+                Some(m) if m.is_liquid() => {
+                    weight_sum += m.weight();
+                    count += 1;
+                    y -= 1;
+                }
+                _ => break,
+            }
+        }
+        Some(LiquidColumn {
+            surface: (y + 1) as f32,
+            weight: weight_sum / count as f32,
+            covered: y >= top - 2 && self.get(x, y).is_some_and(|m| m.is_solid()),
+        })
+    }
+
+    /// A place for liquid pushed out of row `y` by something that covers the
+    /// columns `left` to `right`: on top of the liquid beside it, at the
+    /// lowest spot up to POUR_REACH columns away (the closest one, if several
+    /// are equally low). In each column it goes up from row `y` through the
+    /// liquid to the first empty cell.
+    pub fn surface_spot(&self, left: i32, right: i32, y: i32) -> Option<(i32, i32)> {
+        let mut best: Option<(i32, i32)> = None;
+        for distance in 1..=POUR_REACH {
+            for x in [left - distance, right + distance] {
+                let mut top = y;
+                while self.get(x, top).is_some_and(|m| m.is_liquid()) {
+                    top -= 1;
+                }
+                if self.get(x, top) != Some(Material::Empty) || self.in_player_area(x, top) {
+                    continue; // something solid, the edge of the world, or the player
+                }
+                // `is_none_or`: true if there's no best spot yet, or if this
+                // one is lower (bigger y).
+                if best.is_none_or(|(_, best_y)| top > best_y) {
+                    best = Some((x, top));
+                }
+            }
+        }
+        best
     }
 
     /// Called when water leaves a cell in row `y`. That can open up a lower spot, or

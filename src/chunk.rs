@@ -44,6 +44,11 @@ impl CellRect {
         }
     }
 
+    /// True if (x, y) is inside the rectangle.
+    pub fn contains(self, x: i32, y: i32) -> bool {
+        x >= self.min_x && x <= self.max_x && y >= self.min_y && y <= self.max_y
+    }
+
     pub fn width(self) -> i32 {
         self.max_x - self.min_x + 1
     }

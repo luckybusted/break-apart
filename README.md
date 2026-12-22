@@ -63,13 +63,18 @@ The maps are built in code and are the same every time you load them.
 | Input                    | Action                                          |
 | ------------------------ | ----------------------------------------------- |
 | `A` `D` / arrows         | Run left and right (walks up small steps)       |
-| `W` / `Space` / up arrow | Jump                                            |
+| `W` / `Space` / up arrow | Jump; in water or oil: swim up                  |
 | Right mouse button       | Fly (jetpack): hold to rise, let go to come down |
 | Left mouse button        | Shoot toward the crosshair                      |
 | `1` `2` `3`              | Choose a weapon                                 |
 | Scroll wheel / trackpad  | Zoom in and out                                 |
 
 The camera follows the player, and the player faces where you aim.
+
+The player has weight. They push water and oil aside (jump in and the level
+rises), float in water with their head above the surface, and sink slowly in
+oil. Standing on a loose object pushes it down: a floating plank dips under
+you, and landing on one gives it a shove.
 
 | Weapon       | What it does                                                    |
 | ------------ | --------------------------------------------------------------- |
@@ -120,7 +125,8 @@ They only fall when a piece gets cut off, by shooting, erasing or burning:
   the sky), the biggest piece stays and the smaller ones fall.
 
 Loose objects are still made of normal cells: you can shoot them into
-smaller pieces, set them on fire, and stand on them. Wood floats on water and
+smaller pieces, set them on fire, and stand on them (your weight pushes
+them down). Wood floats on water and
 oil, stone sinks. Falling objects push water and sand out of the way. Very
 small pieces fly off as chips instead. Only cut-off pieces fall: a heavy
 overhang held by one thin connection still holds (there's no stress yet).
@@ -161,7 +167,7 @@ cargo test save_map_pictures -- --ignored
 | `src/maps/tests.rs` | Tests for the maps                                         |
 | `src/background.rs` | What's drawn behind the world: plain color or sky        |
 | `src/sandbox.rs`  | Sandbox mode: material picker and painting                   |
-| `src/player.rs`   | The player: running, jumping, flying, collision with the world |
+| `src/player.rs`   | The player: running, jumping, flying, swimming, collision with the world, weight |
 | `src/weapons.rs`  | The three weapons                                            |
 | `src/particles.rs` | Bullets, flames, water drops, chips and sparks flying freely |
 | `src/bodies.rs`   | Loose objects: cut-off pieces that fall and tumble (rapier2d physics) |

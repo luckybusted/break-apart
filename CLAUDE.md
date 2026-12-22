@@ -45,7 +45,13 @@ sandbox mode where you paint materials and destroy things.
 4. **Modes and player:** an Esc menu switches between sandbox (painting) and game
    mode. The player (`src/player.rs`) is a box that moves freely and collides with
    solid cells; it walks up small steps and climbs out when buried. Right mouse =
-   jetpack. Weapons (`src/weapons.rs`): gun, flamethrower, water hose, keys 1-3.
+   jetpack. The player has weight (density 0.85: floats in water, sinks in
+   oil). The world knows the player's cells (`set_player_area`) and liquids
+   can't move into them (`is_open_for`, `can_move_to`); liquid the player
+   moves into is pushed into cells they left (if under the surface) or onto
+   the surface beside them. Lift comes from the liquid level beside the
+   player, like loose objects. Standing on a loose object pushes it down
+   through `body_hits` (weight per step, plus a push on landing). Weapons (`src/weapons.rs`): gun, flamethrower, water hose, keys 1-3.
    **Particles** (`src/particles.rs`) fly freely (bullets, flames, drops, chips,
    sparks) and only change the grid when they hit something. Bullets break cells
    and lose power by material hardness (sand 1, wood 3, stone 6).
@@ -59,12 +65,15 @@ sandbox mode where you paint materials and destroy things.
    rebuilt and splits into connected pieces. Physics shapes are greedy
    rectangles (per material, for weight); the static ground is rebuilt per
    chunk near bodies when its solid version changes. Buoyancy: one liquid
-   surface level per body (from a few columns beside it), and each cell
+   surface level per body (`World::liquid_beside`: a few columns beside it;
+   columns where the liquid ends under something solid only count if no
+   column shows open liquid), and each cell
    counts by its exact rotated position below it. Liquid a body pushes
    aside goes into the cells it left if they're under the surface, else on
    top of the liquid beside it. rapier keeps forces *and* torques until
    cleared: reset both every step. No stress yet (only cut-off pieces
-   fall); bodies don't push the player.
+   fall); bodies don't push the player sideways (the player climbs out if
+   a body moves into them).
 6. **Menus and maps:** `src/menu.rs` has three screens (main menu: Game /
    Sandbox; map picker; pause menu on Esc: Resume / Restart / Main menu).
    `Mode` is `Sandbox` or `Game(Map)`. Sandbox starts with an empty world.
@@ -98,7 +107,10 @@ sandbox mode where you paint materials and destroy things.
 - [ ] A very thin, wide wooden plank (e.g. 30×3) in water still bobs up and
       down (~25 cells/s) instead of settling. The water level beside it
       lags behind its movement, a row at a time. Oil and thicker pieces settle.
-- [ ] Add weight to the player.
+- [x] Add weight to the player: pushes liquids aside, floats in water,
+      sinks in oil, presses loose objects down.
+- [ ] The player doesn't ride along on a moving loose object (a drifting
+      plank moves away under their feet).
 
 ## Reference
 Petri Purho's GDC 2019 talk "Exploring the Tech and Design of Noita" explains these

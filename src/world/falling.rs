@@ -43,14 +43,15 @@ impl World {
         } else {
             0
         };
+        let mover = self.cells[index].material;
         let (mut x, mut y) = (x, y);
         for _ in 0..distance {
-            if !self.is_open(x, y + 1) {
+            if !self.is_open_for(mover, x, y + 1) {
                 // Hit something. The speed is kept until the next step, so
                 // water can tell how hard it landed (and splash).
                 return;
             }
-            if drift != 0 && !self.is_open(x + drift, y + 1) {
+            if drift != 0 && !self.is_open_for(mover, x + drift, y + 1) {
                 drift = 0; // no room to drift, go straight
             }
             self.try_move(x, y, x + drift, y + 1);
@@ -71,12 +72,13 @@ impl World {
         self.wake_around(x, y); // keep updating while in the air
 
         let mut side = self.cells[index].flow as i32;
+        let mover = self.cells[index].material;
         let (mut x, mut y) = (x, y);
         for _ in 0..distance {
-            if !self.is_open(x + side, y - 1) {
+            if !self.is_open_for(mover, x + side, y - 1) {
                 side = 0;
             }
-            if !self.is_open(x + side, y - 1) {
+            if !self.is_open_for(mover, x + side, y - 1) {
                 let index = self.index(x, y);
                 self.cells[index].velocity = 0.0; // hit a ceiling
                 return;

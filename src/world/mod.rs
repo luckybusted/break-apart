@@ -137,9 +137,14 @@ pub struct World {
     /// Bullets that hit loose objects since bodies.rs last looked: which
     /// object, where, and how hard (so it can push the object).
     pub body_hits: Vec<BodyHit>,
+    /// The cells the player takes up, if there is a player. Liquids can't
+    /// flow into them (the player pushes liquid aside, see player.rs).
+    player_area: Option<CellRect>,
 }
 
-/// A bullet hitting a loose object.
+/// A bullet hitting a loose object, or the player pushing on one.
+/// `impulse` is in rapier's units: mass (water = 1 per cell) times cells
+/// per second.
 pub struct BodyHit {
     pub body: u32,
     pub point: Vec2,
@@ -166,6 +171,7 @@ impl World {
             solid_versions: vec![0; chunks_x * chunks_y],
             removed_structure: Vec::new(),
             body_hits: Vec::new(),
+            player_area: None,
         }
     }
 
@@ -312,10 +318,39 @@ impl World {
             .is_some_and(|m| m == Material::Empty || m.is_gas())
     }
 
+    /// Like `is_open`, for `mover` (the material that wants to move there).
+    /// Liquids also can't enter the player's space.
+    fn is_open_for(&self, mover: Material, x: i32, y: i32) -> bool {
+        self.is_open(x, y) && !(mover.is_liquid() && self.in_player_area(x, y))
+    }
+
+    fn in_player_area(&self, x: i32, y: i32) -> bool {
+        self.player_area.is_some_and(|area| area.contains(x, y))
+    }
+
+    /// Tells the world which cells the player takes up (`None`: no player).
+    pub fn set_player_area(&mut self, area: Option<CellRect>) {
+        if area == self.player_area {
+            return;
+        }
+        // Liquid around both the old and the new place may move now:
+        // into the space the player left, or out of the way.
+        for changed in [self.player_area, area].into_iter().flatten() {
+            self.wake_area(CellRect {
+                min_x: changed.min_x - 1,
+                min_y: changed.min_y - 1,
+                max_x: changed.max_x + 1,
+                max_y: changed.max_y + 1,
+            });
+        }
+        self.player_area = area;
+    }
+
     pub fn clear(&mut self) {
         self.cells.fill(Cell::EMPTY);
         self.removed_structure.clear();
         self.body_hits.clear();
+        self.player_area = None;
         for version in &mut self.solid_versions {
             *version += 1;
         }
@@ -447,6 +482,9 @@ impl World {
         }
         let mover = self.cells[self.index(x, y)].material;
         let target = self.cells[self.index(to_x, to_y)];
+        if mover.is_liquid() && self.in_player_area(to_x, to_y) {
+            return false; // the player is in the way
+        }
         // Something that was already pushed this step can't be pushed again.
         // Without this, a falling column of sand passes the same drop of water
         // up from grain to grain, and it shoots out of the top in one step.
@@ -512,9 +550,9 @@ impl World {
             (x - dir, y),
         ];
         // `find` returns the first candidate that matches, or None.
-        candidates
-            .into_iter()
-            .find(|&(cx, cy)| self.get(cx, cy) == Some(Material::Empty))
+        candidates.into_iter().find(|&(cx, cy)| {
+            self.get(cx, cy) == Some(Material::Empty) && !self.in_player_area(cx, cy)
+        })
     }
 
     /// The rectangles that were simulated in the last step (for the debug view).
