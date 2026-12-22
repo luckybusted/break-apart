@@ -177,6 +177,7 @@ cargo test save_map_pictures -- --ignored
 | `src/background/sky.rs`, `src/background/cave.rs` | The sky with clouds, and the cave's rock walls |
 | `src/sandbox.rs`  | Sandbox mode: material picker and painting                   |
 | `src/player.rs`   | The player: running, jumping, flying, swimming, collision with the world, weight |
+| `src/figure.rs`   | What the player looks like: pixel art, poses, held weapons   |
 | `src/weapons.rs`  | The three weapons                                            |
 | `src/particles.rs` | Bullets, flames, water drops, chips and sparks flying freely |
 | `src/bodies.rs`   | Loose objects: cut-off pieces that fall and tumble (rapier2d physics) |

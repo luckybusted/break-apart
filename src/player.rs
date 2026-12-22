@@ -18,7 +18,9 @@ use macroquad::rand::gen_range;
 
 use crate::camera::Camera;
 use crate::chunk::CellRect;
+use crate::figure::{self, Look, Pose, SHOULDER_HEIGHT};
 use crate::material::Material;
+use crate::weapons::Weapon;
 use crate::world::{BodyHit, World};
 
 /// Size of the player's collision box, in cells.
@@ -63,8 +65,18 @@ const STEPS_PER_SECOND: f32 = 60.0;
 
 /// Length of the weapon barrel, in cells.
 const BARREL_LENGTH: f32 = 6.0;
-/// Height of the shoulder (where the barrel starts) above the feet.
-const SHOULDER_HEIGHT: f32 = 8.0;
+
+// Animation.
+/// How many cells the player runs per picture of the stride (there are 4).
+const CELLS_PER_STRIDE_PICTURE: f32 = 5.0;
+/// Steps per picture when kicking in water.
+const STEPS_PER_KICK_PICTURE: u32 = 10;
+/// Steps in the air before it shows. Running downhill, the feet leave the
+/// ground for a moment all the time, which would make the legs flicker.
+const AIR_DELAY: u32 = 5;
+/// The player blinks this often, for this long (in steps).
+const BLINK_EVERY: u32 = 200;
+const BLINK_LENGTH: u32 = 8;
 
 /// What the player wants to do this step, read from the keyboard and mouse.
 pub struct PlayerInput {
@@ -87,6 +99,14 @@ pub struct Player {
     aim: Vec2,
     /// The cells the player took up after the last step (see `area`).
     area: Option<CellRect>,
+    // For the animation:
+    /// Steps since the player appeared.
+    age: u32,
+    /// Cells run so far. Goes down when running backward (away from the aim).
+    distance: f32,
+    /// Steps since the feet last touched the ground.
+    air_time: u32,
+    swimming: bool,
 }
 
 impl Player {
@@ -98,6 +118,10 @@ impl Player {
             flying: false,
             aim: pos + vec2(10.0, 0.0),
             area: None,
+            age: 0,
+            distance: 0.0,
+            air_time: 0,
+            swimming: false,
         }
     }
 
@@ -167,6 +191,7 @@ impl Player {
     pub fn update(&mut self, world: &mut World, input: &PlayerInput) {
         self.aim = input.aim;
         self.flying = input.fly;
+        self.age += 1;
 
         // Stuck inside something (sand fell on the player, or someone
         // painted over them)? Climb out, one cell per step.
@@ -213,8 +238,13 @@ impl Player {
         self.vel *= 1.0 - (1.0 - LIQUID_DRAG) * depth;
 
         let falling_speed = self.vel.y;
+        let old_x = self.pos.x;
         self.move_horizontally(world, in_liquid);
         self.move_vertically(world);
+
+        self.distance += (self.pos.x - old_x) * self.facing();
+        self.air_time = if self.on_ground { 0 } else { self.air_time + 1 };
+        self.swimming = depth > 0.3;
 
         let surface = liquid.map(|(surface, _)| surface);
         self.take_up_space(world, surface);
@@ -384,10 +414,30 @@ impl Player {
         (min_x, max_x)
     }
 
-    /// Draws a simple figure: legs, body, a backpack (the jetpack), a head
-    /// with an eye on the side it faces, and the weapon barrel pointing at
-    /// the aim. In a liquid, the liquid is drawn behind it.
-    pub fn draw(&self, camera: &Camera, world: &World, barrel_color: Color) {
+    /// What the player is doing, as far as you can see it.
+    fn pose(&self) -> Pose {
+        if self.flying {
+            Pose::Fly
+        } else if self.air_time > AIR_DELAY {
+            if self.swimming {
+                Pose::Run((self.age / STEPS_PER_KICK_PICTURE) as usize % 4)
+            } else if self.vel.y < 0.0 {
+                Pose::Rise
+            } else {
+                Pose::Fall
+            }
+        } else if self.vel.x.abs() > 0.15 {
+            // `rem_euclid` stays positive for negative distances, unlike `%`.
+            let picture = (self.distance / CELLS_PER_STRIDE_PICTURE).rem_euclid(4.0);
+            Pose::Run(picture as usize)
+        } else {
+            Pose::Stand
+        }
+    }
+
+    /// Draws the figure (see figure.rs) and the jetpack's flame. In a
+    /// liquid, the liquid is drawn behind it.
+    pub fn draw(&self, camera: &Camera, world: &World, weapon: Weapon) {
         let facing = self.facing();
         let scale = camera.scale();
 
@@ -415,44 +465,43 @@ impl Player {
             }
         }
 
-        // Draws a box given in cells relative to the feet: `x` from the
-        // center (mirrored when facing left), `y` up from the feet.
-        let part = |x: f32, y: f32, w: f32, h: f32, color: Color| {
-            let left = if facing > 0.0 { x } else { -x - w };
-            let corner = camera.world_to_screen(self.pos + vec2(left, -y - h));
-            draw_rectangle(corner.x, corner.y, w * scale, h * scale, color);
+        // Draws one pixel of the figure: x from its middle column, y up
+        // from the feet.
+        let pixel = |x: i32, y: i32, [r, g, b]: [u8; 3]| {
+            let corner = self.pos + vec2(x as f32 - 0.5, -(y as f32) - 1.0);
+            let screen = camera.world_to_screen(corner);
+            draw_rectangle(
+                screen.x,
+                screen.y,
+                scale,
+                scale,
+                Color::from_rgba(r, g, b, 255),
+            );
         };
 
-        let legs = Color::from_rgba(40, 45, 60, 255);
-        let body = Color::from_rgba(60, 170, 150, 255);
-        let pack = Color::from_rgba(90, 95, 105, 255);
-        let skin = Color::from_rgba(235, 200, 165, 255);
-        let eye = Color::from_rgba(20, 20, 30, 255);
-
-        part(-2.0, 0.0, 2.0, 4.0, legs);
-        part(0.5, 0.0, 2.0, 4.0, legs);
-        part(-2.5, 4.0, 5.0, 4.5, body);
-        part(-3.5, 4.5, 1.5, 3.5, pack);
-        part(-1.5, 8.5, 4.0, 3.5, skin);
-        part(1.5, 10.0, 1.0, 1.0, eye);
-
         if self.flying {
-            // Jetpack flame: a few flickering pixels under the backpack.
-            for _ in 0..4 {
-                let color = Color::new(1.0, gen_range(0.4, 0.9), 0.1, 1.0);
-                part(
-                    -3.5 + gen_range(0.0, 1.5),
-                    4.5 - gen_range(1.0, 4.0),
-                    1.0,
-                    1.0,
-                    color,
-                );
+            // The jetpack's flame, below the backpack: bright at the top,
+            // darker and thinner toward its flickering end.
+            let fire = Material::Fire.palette();
+            for column in [-4, -3] {
+                let length = gen_range(2, 6);
+                for i in 0..length {
+                    let shade = (5 - i as usize).saturating_sub(gen_range(0, 2));
+                    pixel(column * facing as i32, 3 - i, fire[shade]);
+                }
             }
         }
 
-        let from = camera.world_to_screen(self.shoulder());
-        let to = camera.world_to_screen(self.muzzle());
-        draw_line(from.x, from.y, to.x, to.y, 1.5 * scale, barrel_color);
+        let look = Look {
+            pose: self.pose(),
+            blinking: self.age % BLINK_EVERY >= BLINK_EVERY - BLINK_LENGTH,
+            facing,
+            aim: self.aim_direction(),
+            weapon,
+        };
+        for (x, y, color) in figure::pixels(&look) {
+            pixel(x, y, color);
+        }
     }
 }
 
@@ -518,6 +567,37 @@ mod tests {
             }
         }
         assert_eq!(Player::find_start(&world, near), None);
+    }
+
+    #[test]
+    fn the_pose_fits_what_the_player_does() {
+        let mut world = world_with_floor();
+        let mut player = Player::new(vec2(20.0, 35.0));
+        run(&mut player, &mut world, &input(), 10);
+        assert_eq!(player.pose(), Pose::Stand);
+
+        let right = PlayerInput {
+            right: true,
+            ..input()
+        };
+        run(&mut player, &mut world, &right, 10);
+        assert!(matches!(player.pose(), Pose::Run(_)));
+
+        let jump = PlayerInput {
+            jump: true,
+            ..input()
+        };
+        run(&mut player, &mut world, &jump, 8);
+        assert_eq!(player.pose(), Pose::Rise);
+        run(&mut player, &mut world, &input(), 14);
+        assert_eq!(player.pose(), Pose::Fall);
+
+        let fly = PlayerInput {
+            fly: true,
+            ..input()
+        };
+        run(&mut player, &mut world, &fly, 1);
+        assert_eq!(player.pose(), Pose::Fly);
     }
 
     #[test]

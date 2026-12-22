@@ -134,14 +134,17 @@ sandbox mode where you paint materials and destroy things.
       in 10 (chance in the water simulation; maybe the bobbing above).
 - [ ] The player doesn't ride along on a moving loose object (a drifting
       plank moves away under their feet).
-- [ ] **Graphics: retro pixel-art look.** Decided: everything drawn in code
+- [x] **Graphics: retro pixel-art look.** Decided: everything drawn in code
       (no image files), a rich palette close to 16-bit (6 shades per
       material), earth is solid like stone, grass burns and leaves bare earth.
   - [x] Material patterns, light and dark edges, bright liquid surface, earth
         and grass (see Architecture 2).
   - [x] Backgrounds in layers (parallax): clouds behind the fortress, dim
         rock walls in the cave (see Architecture 7).
-  - [ ] Maybe a more detailed player figure.
+  - [x] The player as an animated pixel-art miner (`src/figure.rs`: pictures
+        as text, one letter per pixel; `Player::pose` picks the legs; the
+        weapon is turned toward the aim on the figure's pixel grid).
+        `cargo test save_figure -- --ignored` saves all poses to `target/`.
 
 ## Reference
 Petri Purho's GDC 2019 talk "Exploring the Tech and Design of Noita" explains these

@@ -5,6 +5,7 @@ mod background;
 mod bodies;
 mod camera;
 mod chunk;
+mod figure;
 mod maps;
 mod material;
 mod menu;
@@ -348,7 +349,7 @@ async fn main() {
         );
 
         if let Some(p) = &player {
-            p.draw(&camera, &world, arsenal.selected.color());
+            p.draw(&camera, &world, arsenal.selected);
         }
         particles.draw(&camera);
 

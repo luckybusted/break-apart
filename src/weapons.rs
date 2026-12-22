@@ -39,7 +39,8 @@ impl Weapon {
         }
     }
 
-    /// The weapon's color, for its barrel and its toolbar button.
+    /// The weapon's color, for its toolbar button. (What it looks like in
+    /// the player's hands is in figure.rs.)
     pub fn color(self) -> Color {
         match self {
             Weapon::Gun => Color::from_rgba(170, 170, 180, 255),
